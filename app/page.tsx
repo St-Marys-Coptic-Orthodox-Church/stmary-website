@@ -5,36 +5,39 @@ import SectionHeader from "@/components/SectionHeader";
 import { getArticles, getGalleryAlbums, getServices, getUpcomingEvents, type Service } from "@/lib/content";
 import { eventParts, formatDate, textDirection } from "@/lib/format";
 import { getSiteSettings, type SiteSettings } from "@/lib/settings";
+import { getSiteText, type SiteText } from "@/lib/theme";
 import { getArchangelVideos, getStMaryVideos, type YTVideo } from "@/lib/youtube";
 
 // The homepage also lists recent YouTube sermons, which the CMS doesn't know
 // about, so it refreshes hourly.
 export const revalidate = 3600;
 
-function Hero({ sunday, address }: { sunday?: Service; address?: string | null }) {
+function Hero({ sunday, address, text }: { sunday?: Service; address?: string | null; text: SiteText }) {
   return (
     <section className="mx-auto grid max-w-6xl items-center gap-12 px-6 py-16 md:grid-cols-[1fr_minmax(0,420px)] md:py-24">
       <div>
-        <p className="text-sm text-ink-2">Palatine, Illinois</p>
-        <h1 className="mt-4 font-display text-[40px] leading-[1.08] font-normal tracking-[-0.02em] text-ink md:text-[60px]">
-          St. Mary&apos;s Coptic Orthodox Church
+        <p className="text-sm text-ink-2">{text.heroLocation}</p>
+        <h1 className="mt-4 font-display text-[2.5rem] leading-[1.08] font-normal tracking-[-0.02em] text-ink md:text-[3.75rem]">
+          {text.heroTitle}
         </h1>
         <p className="mt-6 max-w-[34rem] text-lg leading-8 text-ink-2">
-          {sunday
-            ? `${sunday.name} every Sunday at ${sunday.startTime}.`
-            : "Divine Liturgy every Sunday."}{" "}
-          {address ? `${address}.` : null}
+          {text.heroIntro || (
+            <>
+              {sunday ? `${sunday.name} every Sunday at ${sunday.startTime}.` : "Divine Liturgy every Sunday."}{" "}
+              {address ? `${address}.` : null}
+            </>
+          )}
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
           <Link
             href="#schedule"
-            className="flex h-12 items-center rounded-lg bg-accent px-5 text-[15px] font-medium text-white transition-colors hover:bg-accent-hover"
+            className="flex h-12 items-center rounded-lg bg-accent px-5 text-[0.9375rem] font-medium text-white transition-colors hover:bg-accent-hover"
           >
             Service times
           </Link>
           <Link
             href="#live"
-            className="flex h-12 items-center rounded-lg border border-hairline bg-card px-5 text-[15px] font-medium text-ink transition-colors hover:bg-raised"
+            className="flex h-12 items-center rounded-lg border border-hairline bg-card px-5 text-[0.9375rem] font-medium text-ink transition-colors hover:bg-raised"
           >
             Watch live
           </Link>
@@ -45,8 +48,8 @@ function Hero({ sunday, address }: { sunday?: Service; address?: string | null }
       <figure className="mx-auto w-full max-w-[420px]">
         <div className="overflow-hidden rounded-t-full border border-gold/40 bg-raised p-2 shadow-[0_8px_24px_rgba(31,27,22,0.08)]">
           <Image
-            src="/images/st-mary-icon.webp"
-            alt="Icon of St. Mary holding the Christ child"
+            src={text.heroImage || "/images/st-mary-icon.webp"}
+            alt={text.heroImage ? "" : "Icon of St. Mary holding the Christ child"}
             width={900}
             height={900}
             priority
@@ -68,9 +71,9 @@ function Schedule({ services }: { services: Service[] }) {
         <dl className="grid gap-x-12 sm:grid-cols-2">
           {services.map((s) => (
             <div key={`${s.day}-${s.startTime}-${s.name}`} className="grid grid-cols-[112px_1fr] gap-4 border-b border-hairline py-4">
-              <dt className="text-[15px] font-medium text-ink">{s.day}</dt>
+              <dt className="text-[0.9375rem] font-medium text-ink">{s.day}</dt>
               <dd>
-                <p className="text-[15px] text-ink">{s.name}</p>
+                <p className="text-[0.9375rem] text-ink">{s.name}</p>
                 <p className="text-sm text-ink-2 tabular-nums">
                   {s.startTime}
                   {s.endTime ? ` – ${s.endTime}` : ""}
@@ -99,7 +102,7 @@ function LiveStreaming({ settings }: { settings: SiteSettings }) {
             <div className="aspect-video overflow-hidden rounded-xl border border-hairline bg-ink">
               <iframe src={s.url!} className="h-full w-full" allowFullScreen title={`${s.name} live stream`} loading="lazy" />
             </div>
-            <p className="mt-3 text-[15px] text-ink">{s.name}</p>
+            <p className="mt-3 text-[0.9375rem] text-ink">{s.name}</p>
             <p className="text-sm text-ink-2">{s.place}</p>
           </div>
         ))}
@@ -141,7 +144,7 @@ async function LatestSermons({ settings }: { settings: SiteSettings }) {
         {columns.map((c) => (
           <div key={c.title}>
             <div className="mb-4 flex items-baseline justify-between">
-              <h3 className="text-[15px] font-medium text-ink">{c.title}</h3>
+              <h3 className="text-[0.9375rem] font-medium text-ink">{c.title}</h3>
               <a href={c.href} target="_blank" rel="noopener noreferrer" className="text-sm text-ink-2 transition-colors hover:text-ink">
                 {c.label}
               </a>
@@ -197,7 +200,7 @@ async function UpcomingEvents() {
     <section className="mx-auto max-w-6xl px-6 py-16">
       <SectionHeader title="Upcoming events" link={{ href: "/events", label: "All events" }} />
       {events.length === 0 ? (
-        <p className="text-[15px] text-ink-2">No upcoming events are listed right now.</p>
+        <p className="text-[0.9375rem] text-ink-2">No upcoming events are listed right now.</p>
       ) : (
         <ul className="grid gap-x-12 sm:grid-cols-2">
           {events.map((e) => {
@@ -210,7 +213,7 @@ async function UpcomingEvents() {
                   <span className="text-lg leading-none font-medium tabular-nums">{when.day}</span>
                 </div>
                 <div>
-                  <p className="text-[15px] text-ink" {...textDirection(e.title)}>{e.title}</p>
+                  <p className="text-[0.9375rem] text-ink" {...textDirection(e.title)}>{e.title}</p>
                   <p className="text-sm text-ink-2">
                     {e.isRecurring && e.recurringPattern ? e.recurringPattern : `${when.weekday}, ${when.time}`}
                     {e.location ? ` · ${e.location}` : ""}
@@ -245,7 +248,7 @@ async function GalleryPreview() {
   );
 }
 
-function Visit() {
+function Visit({ text }: { text: SiteText }) {
   const links = [
     { href: "/about-us#church-etiquette", label: "Attending church etiquette" },
     { href: "/about-us#dress-code", label: "Dress code" },
@@ -255,15 +258,13 @@ function Visit() {
     <section className="mx-auto max-w-6xl px-6 py-16">
       <div className="grid gap-8 rounded-2xl border border-hairline bg-card p-8 md:grid-cols-[1fr_auto] md:items-center md:p-12">
         <div>
-          <h2 className="font-display text-[28px] leading-tight text-ink">New to St. Mary&apos;s?</h2>
-          <p className="mt-2 max-w-xl text-[15px] leading-7 text-ink-2">
-            Here is what to expect at a Coptic Orthodox liturgy, how to prepare for communion, and how to find us.
-          </p>
+          <h2 className="font-display text-[1.75rem] leading-tight text-ink">{text.visitTitle}</h2>
+          <p className="mt-2 max-w-xl text-[0.9375rem] leading-7 text-ink-2">{text.visitText}</p>
         </div>
         <ul className="space-y-2">
           {links.map((l) => (
             <li key={l.href}>
-              <Link href={l.href} className="text-[15px] font-medium text-accent transition-colors hover:text-accent-hover">
+              <Link href={l.href} className="text-[0.9375rem] font-medium text-accent transition-colors hover:text-accent-hover">
                 {l.label}
               </Link>
             </li>
@@ -275,19 +276,19 @@ function Visit() {
 }
 
 export default async function HomePage() {
-  const [settings, services] = await Promise.all([getSiteSettings(), getServices()]);
+  const [settings, services, text] = await Promise.all([getSiteSettings(), getServices(), getSiteText()]);
   const sunday = services.find((s) => s.day === "Sunday");
 
   return (
     <>
-      <Hero sunday={sunday} address={settings.address} />
+      <Hero sunday={sunday} address={settings.address} text={text} />
       <Schedule services={services} />
       <LiveStreaming settings={settings} />
       <LatestSermons settings={settings} />
       <LatestArticles />
       <UpcomingEvents />
       <GalleryPreview />
-      <Visit />
+      <Visit text={text} />
     </>
   );
 }

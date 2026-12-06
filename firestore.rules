@@ -77,6 +77,19 @@ rules_version = '2';
 //   - address, phone, email, donateUrl, the form/link URLs, stream URLs,
 //     YouTube channel/playlist IDs: all optional strings with size limits.
 //
+// Collection: theme        (ID: 'site' only) - the site's look
+//   - accentColor: string, hex like #7b2d2d (optional)
+//   - surface: 'warm' | 'white' | 'stone' (optional)
+//   - headingFont: 'newsreader' | 'lora' | 'garamond' | 'plex' (optional)
+//   - bodyFont: 'plex' | 'source-sans' | 'noto-sans' (optional)
+//   - textSize: 'normal' | 'large' (optional)
+//
+// Collection: siteText     (ID: 'site' only) - editable wording; blank = default
+//   - heroLocation, heroTitle, visitTitle and the page subtitles: strings (<=200)
+//   - heroIntro, visitText: strings (<=600)
+//   - historyText: string, markdown (<=5000)
+//   - heroImage: string URL (optional)
+//
 // Collection: admins       (ID: the admin's Google email, lowercase)
 //   - name: string (optional, <=200)
 //   - note: string (optional, <=500)
@@ -293,6 +306,36 @@ service cloud.firestore {
         && optStr(d, 'archangelPlaylistId', 100);
     }
 
+    function isValidTheme(d) {
+      return hasOnlyAllowedFields(d, ['accentColor', 'surface', 'headingFont', 'bodyFont', 'textSize'])
+        && (!('accentColor' in d) || d.accentColor == null || d.accentColor == ''
+            || (d.accentColor is string && d.accentColor.matches('^#[0-9a-fA-F]{6}$')))
+        && optEnum(d, 'surface', ['warm', 'white', 'stone'])
+        && optEnum(d, 'headingFont', ['newsreader', 'lora', 'garamond', 'plex'])
+        && optEnum(d, 'bodyFont', ['plex', 'source-sans', 'noto-sans'])
+        && optEnum(d, 'textSize', ['normal', 'large']);
+    }
+
+    function isValidSiteText(d) {
+      return hasOnlyAllowedFields(d, ['heroLocation', 'heroTitle', 'heroIntro', 'heroImage',
+          'visitTitle', 'visitText', 'historyText', 'sermonsSubtitle', 'articlesSubtitle',
+          'eventsSubtitle', 'gallerySubtitle', 'clergySubtitle', 'aboutSubtitle', 'contactSubtitle'])
+        && optStr(d, 'heroLocation', 200)
+        && optStr(d, 'heroTitle', 200)
+        && optStr(d, 'heroIntro', 600)
+        && optUrl(d, 'heroImage')
+        && optStr(d, 'visitTitle', 200)
+        && optStr(d, 'visitText', 600)
+        && optStr(d, 'historyText', 5000)
+        && optStr(d, 'sermonsSubtitle', 200)
+        && optStr(d, 'articlesSubtitle', 200)
+        && optStr(d, 'eventsSubtitle', 200)
+        && optStr(d, 'gallerySubtitle', 200)
+        && optStr(d, 'clergySubtitle', 200)
+        && optStr(d, 'aboutSubtitle', 200)
+        && optStr(d, 'contactSubtitle', 200);
+    }
+
     function isValidAdmin(d) {
       return hasOnlyAllowedFields(d, ['name', 'note', 'addedAt'])
         && optStr(d, 'name', 200)
@@ -359,6 +402,19 @@ service cloud.firestore {
     match /settings/{id} {
       allow read: if true;
       allow create, update: if isAdmin() && id == 'site' && isValidSettings(request.resource.data);
+      allow delete: if false;
+    }
+
+    // Site look and wording: one document each, public to read, admin-only to write.
+    match /theme/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin() && id == 'site' && isValidTheme(request.resource.data);
+      allow delete: if false;
+    }
+
+    match /siteText/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin() && id == 'site' && isValidSiteText(request.resource.data);
       allow delete: if false;
     }
 

@@ -30,6 +30,7 @@ import {
 import { CenteredView } from "@firecms/ui";
 import { doc, getDoc, getFirestore } from "firebase/firestore";
 import { adminsCollection } from "./collections/admins";
+import { siteTextCollection, themeCollection } from "./collections/appearance";
 import {
     announcementsCollection,
     articlesCollection,
@@ -107,6 +108,8 @@ function App() {
         galleryCollection,
         pagesCollection,
         servicesCollection,
+        siteTextCollection,
+        themeCollection,
         settingsCollection,
         adminsCollection
     ], []);
