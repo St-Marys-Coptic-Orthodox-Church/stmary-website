@@ -19,7 +19,40 @@
   --gold: #a8873d;
 
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Fonts chosen in the CMS (Theme). Arabic families stay fixed. */
+  --heading-latin: var(--font-newsreader);
+  --body-latin: var(--font-plex);
 }
+
+/* Background tones offered in the CMS. "warm" is the default above. */
+:root[data-surface="white"] {
+  --paper: #ffffff;
+  --card: #ffffff;
+  --raised: #f4f4f5;
+  --ink: #171717;
+  --ink-2: #525252;
+  --ink-3: #6b6b6b;
+  --hairline: rgba(23, 23, 23, 0.1);
+}
+:root[data-surface="stone"] {
+  --paper: #f3f4f6;
+  --card: #fbfbfc;
+  --raised: #e7e9ed;
+  --ink: #15181c;
+  --ink-2: #4b5563;
+  --ink-3: #636b78;
+  --hairline: rgba(21, 24, 28, 0.1);
+}
+
+:root[data-heading="lora"] { --heading-latin: var(--font-lora); }
+:root[data-heading="garamond"] { --heading-latin: var(--font-garamond); }
+:root[data-heading="plex"] { --heading-latin: var(--font-plex); }
+:root[data-body="source-sans"] { --body-latin: var(--font-source-sans); }
+:root[data-body="noto-sans"] { --body-latin: var(--font-noto-sans); }
+
+/* Text size from the CMS: everything is sized in rem, so this scales all text. */
+:root[data-text-size="large"] { font-size: 112.5%; }
 
 @theme inline {
   --color-paper: var(--paper);
@@ -34,8 +67,8 @@
   --color-gold: var(--gold);
 
   /* Latin glyphs come from the first family, Arabic glyphs fall through to the second. */
-  --font-sans: var(--font-plex), var(--font-plex-arabic), system-ui, sans-serif;
-  --font-display: var(--font-newsreader), var(--font-naskh), Georgia, serif;
+  --font-sans: var(--body-latin), var(--font-plex-arabic), system-ui, sans-serif;
+  --font-display: var(--heading-latin), var(--font-naskh), Georgia, serif;
   --ease-out: var(--ease);
 }
 
@@ -63,7 +96,7 @@ html {
 /* Long-form reading text from the CMS (Markdown). */
 .prose-church {
   color: var(--ink-2);
-  font-size: 16px;
+  font-size: 1rem;
   line-height: 1.7;
 }
 .prose-church > * + * {
@@ -78,10 +111,10 @@ html {
   margin-top: 32px;
 }
 .prose-church h2 {
-  font-size: 24px;
+  font-size: 1.5rem;
 }
 .prose-church h3 {
-  font-size: 20px;
+  font-size: 1.25rem;
 }
 .prose-church strong {
   color: var(--ink);

@@ -42,7 +42,7 @@ export default async function ArticlePage({ params }: Props) {
 
       {article.pdfUrl && (
         <p className="mt-10 border-t border-hairline pt-6">
-          <a href={article.pdfUrl} target="_blank" rel="noopener noreferrer" className="text-[15px] font-medium text-accent hover:text-accent-hover">
+          <a href={article.pdfUrl} target="_blank" rel="noopener noreferrer" className="text-[0.9375rem] font-medium text-accent hover:text-accent-hover">
             Download as PDF
           </a>
         </p>

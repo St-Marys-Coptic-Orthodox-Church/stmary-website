@@ -46,6 +46,8 @@ export const COLLECTIONS = [
   "gallery",
   "settings",
   "services",
+  "theme",
+  "siteText",
 ] as const;
 
 export function collectionTag(name: string) {

@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { LanguageFilter, Pager, readListParams } from "@/components/ListControls";
 import { PageHeader } from "@/components/SectionHeader";
+import { getSiteText } from "@/lib/theme";
 import { getArticles, paginate } from "@/lib/content";
 import { formatDate, textDirection } from "@/lib/format";
 
@@ -12,6 +13,7 @@ export default async function ArticlesPage({
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
+  const text = await getSiteText();
   const { lang, page } = readListParams(await searchParams);
   const all = await getArticles();
   const filtered = lang === "All" ? all : all.filter((a) => a.language === lang);
@@ -19,11 +21,11 @@ export default async function ArticlesPage({
 
   return (
     <div className="mx-auto max-w-4xl px-6 py-16">
-      <PageHeader title="Weekly articles" subtitle="Reflections and teaching from our clergy" />
+      <PageHeader title="Weekly articles" subtitle={text.articlesSubtitle} />
       <LanguageFilter base="/articles" lang={lang} total={total} />
 
       {items.length === 0 ? (
-        <p className="py-8 text-[15px] text-ink-2">No articles yet.</p>
+        <p className="py-8 text-[0.9375rem] text-ink-2">No articles yet.</p>
       ) : (
         <ul>
           {items.map((a) => (
@@ -35,7 +37,7 @@ export default async function ArticlesPage({
                     {a.author ? ` · ${a.author}` : ""}
                   </p>
                   <h2
-                    className="mt-1 font-display text-[22px] leading-snug text-ink transition-colors group-hover:text-accent"
+                    className="mt-1 font-display text-[1.375rem] leading-snug text-ink transition-colors group-hover:text-accent"
                     {...textDirection(a.title)}
                   >
                     {a.title}

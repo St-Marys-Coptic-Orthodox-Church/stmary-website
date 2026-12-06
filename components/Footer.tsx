@@ -36,9 +36,9 @@ export default function Footer({ settings }: { settings: SiteSettings }) {
           <div>
             <div className="flex items-center gap-3 text-ink">
               <CopticCross className="size-6 text-accent" />
-              <span className="text-[15px] leading-tight font-medium">
+              <span className="text-[0.9375rem] leading-tight font-medium">
                 St. Mary&apos;s
-                <span className="block text-[13px] font-normal text-ink-2">Coptic Orthodox Church</span>
+                <span className="block text-[0.8125rem] font-normal text-ink-2">Coptic Orthodox Church</span>
               </span>
             </div>
             <address className="mt-6 space-y-1 text-sm text-ink-2 not-italic">

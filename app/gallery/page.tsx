@@ -1,19 +1,21 @@
 import Image from "next/image";
 import { PageHeader } from "@/components/SectionHeader";
+import { getSiteText } from "@/lib/theme";
 import { getGalleryAlbums } from "@/lib/content";
 import { formatDate, textDirection } from "@/lib/format";
 
 export const metadata = { title: "Gallery – St. Mary's Coptic Orthodox Church" };
 
 export default async function GalleryPage() {
+  const text = await getSiteText();
   const albums = await getGalleryAlbums();
 
   return (
     <div className="mx-auto max-w-6xl px-6 py-16">
-      <PageHeader title="Gallery" subtitle="Photos from services and community events" />
+      <PageHeader title="Gallery" subtitle={text.gallerySubtitle} />
 
       {albums.length === 0 ? (
-        <p className="text-[15px] text-ink-2">No albums yet.</p>
+        <p className="text-[0.9375rem] text-ink-2">No albums yet.</p>
       ) : (
         <div className="space-y-16">
           {albums.map((album) => {
@@ -21,7 +23,7 @@ export default async function GalleryPage() {
             return (
               <section key={album.id}>
                 <div className="mb-4 flex items-baseline justify-between gap-4 border-b border-hairline pb-3">
-                  <h2 className="font-display text-[24px] text-ink" {...textDirection(album.title)}>
+                  <h2 className="font-display text-[1.5rem] text-ink" {...textDirection(album.title)}>
                     {album.title}
                   </h2>
                   <p className="shrink-0 text-sm text-ink-3 tabular-nums">
@@ -30,7 +32,7 @@ export default async function GalleryPage() {
                   </p>
                 </div>
                 {album.description && (
-                  <p className="mb-6 max-w-2xl text-[15px] leading-7 text-ink-2" {...textDirection(album.description)}>
+                  <p className="mb-6 max-w-2xl text-[0.9375rem] leading-7 text-ink-2" {...textDirection(album.description)}>
                     {album.description}
                   </p>
                 )}

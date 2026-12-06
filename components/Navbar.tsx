@@ -96,9 +96,9 @@ export default function Navbar({ settings }: { settings: SiteSettings }) {
         <div className="flex h-16 items-center justify-between gap-6">
           <Link href="/" className="flex shrink-0 items-center gap-3 text-ink">
             <CopticCross className="size-6 text-accent" />
-            <span className="text-[15px] leading-tight font-medium">
+            <span className="text-[0.9375rem] leading-tight font-medium">
               St. Mary&apos;s
-              <span className="block text-[13px] font-normal text-ink-2">Coptic Orthodox Church</span>
+              <span className="block text-[0.8125rem] font-normal text-ink-2">Coptic Orthodox Church</span>
             </span>
           </Link>
 
@@ -206,7 +206,7 @@ export default function Navbar({ settings }: { settings: SiteSettings }) {
               {hasHref(item) ? (
                 <Link
                   href={item.href}
-                  className="block rounded-lg px-3 py-3 text-[15px] text-ink"
+                  className="block rounded-lg px-3 py-3 text-[0.9375rem] text-ink"
                   onClick={() => setMobileOpen(false)}
                 >
                   {item.label}
@@ -214,7 +214,7 @@ export default function Navbar({ settings }: { settings: SiteSettings }) {
               ) : (
                 <>
                   <button
-                    className="flex w-full items-center justify-between rounded-lg px-3 py-3 text-start text-[15px] text-ink"
+                    className="flex w-full items-center justify-between rounded-lg px-3 py-3 text-start text-[0.9375rem] text-ink"
                     aria-expanded={openDropdown === item.label}
                     onClick={() => setOpenDropdown(openDropdown === item.label ? null : item.label)}
                   >

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Markdown from "@/components/Markdown";
 import { PageHeader } from "@/components/SectionHeader";
+import { getSiteText } from "@/lib/theme";
 import { getPage } from "@/lib/content";
 
 export const metadata = { title: "About Us – St. Mary's Coptic Orthodox Church" };
@@ -13,11 +14,12 @@ const SECTIONS = [
 ];
 
 export default async function AboutPage() {
+  const text = await getSiteText();
   const pages = await Promise.all(SECTIONS.map((s) => getPage(s.id)));
 
   return (
     <div className="mx-auto max-w-6xl px-6 py-16">
-      <PageHeader title="About our church" subtitle="St. Mary's Coptic Orthodox Church in Palatine, Illinois" />
+      <PageHeader title="About our church" subtitle={text.aboutSubtitle} />
 
       <div className="grid gap-12 md:grid-cols-[200px_1fr]">
         <nav className="hidden md:block" aria-label="On this page">
@@ -39,11 +41,10 @@ export default async function AboutPage() {
 
         <div className="max-w-2xl space-y-16">
           <section id="history" className="scroll-mt-24">
-            <h2 className="font-display text-[28px] leading-tight text-ink">History of St. Mary&apos;s</h2>
-            <p className="mt-4 text-[16px] leading-7 text-ink-2">
-              St. Mary&apos;s Coptic Orthodox Church of Chicago was built and founded by Fr. Isaac Tanios. Today the parish is
-              served by Fr. Yohanna Meshreki and Fr. David Hanna.{" "}
-              <Link href="/staff" className="text-accent underline underline-offset-4">
+            <h2 className="font-display text-[1.75rem] leading-tight text-ink">History of St. Mary&apos;s</h2>
+            <Markdown className="mt-4">{text.historyText}</Markdown>
+            <p className="mt-4">
+              <Link href="/staff" className="text-[0.9375rem] font-medium text-accent hover:text-accent-hover">
                 Meet our clergy
               </Link>
             </p>
@@ -54,7 +55,7 @@ export default async function AboutPage() {
             if (!page) return null;
             return (
               <section key={s.id} id={s.id} className="scroll-mt-24">
-                <h2 className="font-display text-[28px] leading-tight text-ink">{page.title}</h2>
+                <h2 className="font-display text-[1.75rem] leading-tight text-ink">{page.title}</h2>
                 <Markdown className="mt-4">{page.body}</Markdown>
               </section>
             );
