@@ -33,14 +33,20 @@ type WithId<T> = T & { id: string };
 
 // Cached for 60 seconds, so pages with filters or pagination (which render on
 // each request) don't re-read a whole collection from Firestore every time.
+// Long fields listed in `omit` are dropped before caching: Next.js won't cache
+// an entry over 2 MB, and list pages only need summaries.
 const getAll = unstable_cache(
-  async (name: string): Promise<WithId<Record<string, unknown>>[]> => {
+  async (name: string, omit: string[] = []): Promise<WithId<Record<string, unknown>>[]> => {
     const snapshot = await getDocs(collection(db(), name));
-    return snapshot.docs.map((d) => ({ id: d.id, ...(plain(d.data()) as Record<string, unknown>) }));
+    return snapshot.docs.map((d) => {
+      const data = plain(d.data()) as Record<string, unknown>;
+      for (const key of omit) delete data[key];
+      return { id: d.id, ...data };
+    });
   },
   ["firestore-collection"],
   { revalidate: 60 },
-) as <T>(name: string) => Promise<WithId<T>[]>;
+) as <T>(name: string, omit?: string[]) => Promise<WithId<T>[]>;
 
 export const getOne = unstable_cache(
   async (name: string, id: string): Promise<Record<string, unknown> | null> => {
@@ -116,8 +122,9 @@ export async function getSermons() {
   return byDate(await getAll<Sermon>("sermons"), "date", "desc");
 }
 
+// Summaries only (no body). The full text comes from getArticle.
 export async function getArticles() {
-  return byDate(await getAll<Article>("articles"), "date", "desc");
+  return byDate(await getAll<Article>("articles", ["body"]), "date", "desc");
 }
 
 export async function getEvents() {

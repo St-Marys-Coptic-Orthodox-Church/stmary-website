@@ -40,9 +40,9 @@ export default async function ArticlesPage({
                   >
                     {a.title}
                   </h2>
-                  {(a.excerpt || a.body) && (
-                    <p className="mt-2 line-clamp-2 text-sm leading-6 text-ink-2" {...textDirection(a.excerpt || a.body)}>
-                      {a.excerpt || a.body}
+                  {a.excerpt && (
+                    <p className="mt-2 line-clamp-2 text-sm leading-6 text-ink-2" {...textDirection(a.excerpt)}>
+                      {a.excerpt}
                     </p>
                   )}
                 </div>
