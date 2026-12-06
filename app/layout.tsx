@@ -5,9 +5,9 @@ import Footer from "@/components/Footer";
 import { getSiteSettings } from "@/lib/settings";
 import "./globals.css";
 
-// Re-read content from Firestore at most once a minute, so CMS edits show up
-// on the site within about a minute without a rebuild.
-export const revalidate = 60;
+// Pages are rebuilt at most once a day on their own. CMS saves trigger an
+// immediate refresh through /api/revalidate, so edits don't wait for this.
+export const revalidate = 86400;
 
 const plex = IBM_Plex_Sans({ variable: "--font-plex", subsets: ["latin"], weight: ["400", "500", "600"] });
 const plexArabic = IBM_Plex_Sans_Arabic({ variable: "--font-plex-arabic", subsets: ["arabic"], weight: ["400", "500", "600"] });

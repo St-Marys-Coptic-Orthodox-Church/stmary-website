@@ -7,6 +7,10 @@ import { eventParts, formatDate, textDirection } from "@/lib/format";
 import { getSiteSettings, type SiteSettings } from "@/lib/settings";
 import { getArchangelVideos, getStMaryVideos, type YTVideo } from "@/lib/youtube";
 
+// The homepage also lists recent YouTube sermons, which the CMS doesn't know
+// about, so it refreshes hourly.
+export const revalidate = 3600;
+
 function Hero({ sunday, address }: { sunday?: Service; address?: string | null }) {
   return (
     <section className="mx-auto grid max-w-6xl items-center gap-12 px-6 py-16 md:grid-cols-[1fr_minmax(0,420px)] md:py-24">
