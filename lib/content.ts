@@ -31,6 +31,27 @@ function plain(value: unknown): unknown {
 
 type WithId<T> = T & { id: string };
 
+// Content is cached for up to a day. When an admin saves or deletes something,
+// the CMS calls /api/revalidate, which clears that collection's tag so the
+// change shows immediately. The daily refresh is only a safety net.
+export const CACHE_SECONDS = 86400;
+
+export const COLLECTIONS = [
+  "pages",
+  "announcements",
+  "events",
+  "sermons",
+  "articles",
+  "staff",
+  "gallery",
+  "settings",
+  "services",
+] as const;
+
+export function collectionTag(name: string) {
+  return `firestore:${name}`;
+}
+
 // Long fields listed in `omit` are dropped before caching: Next.js won't cache
 // an entry over 2 MB, and list pages only need summaries.
 async function readCollection(name: string, omit: string[] = []): Promise<WithId<Record<string, unknown>>[]> {
@@ -42,24 +63,39 @@ async function readCollection(name: string, omit: string[] = []): Promise<WithId
   });
 }
 
-type CollectionReader = <T>(name: string, omit?: string[]) => Promise<WithId<T>[]>;
+// One cached reader per collection, so each can carry its own tag.
+const collectionReaders = new Map<string, () => Promise<WithId<Record<string, unknown>>[]>>();
 
-// Cached for 60 seconds, so pages with filters or pagination (which render on
-// each request) don't re-read a whole collection from Firestore every time.
-const getAll = unstable_cache(readCollection, ["firestore-collection"], { revalidate: 60 }) as CollectionReader;
+function getAll<T>(name: string, omit: string[] = []): Promise<WithId<T>[]> {
+  const key = `${name}|${omit.join(",")}`;
+  let reader = collectionReaders.get(key);
+  if (!reader) {
+    reader = unstable_cache(() => readCollection(name, omit), ["firestore-collection", key], {
+      tags: [collectionTag(name)],
+      revalidate: CACHE_SECONDS,
+    });
+    collectionReaders.set(key, reader);
+  }
+  return reader() as Promise<WithId<T>[]>;
+}
 
-// The sermon and article archives are large (over a thousand documents) and
-// mostly historical, so they refresh every 15 minutes to keep Firestore reads low.
-const getArchive = unstable_cache(readCollection, ["firestore-archive"], { revalidate: 900 }) as CollectionReader;
+const documentReaders = new Map<string, (id: string) => Promise<Record<string, unknown> | null>>();
 
-export const getOne = unstable_cache(
-  async (name: string, id: string): Promise<Record<string, unknown> | null> => {
-    const snapshot = await getDoc(doc(db(), name, id));
-    return snapshot.exists() ? (plain(snapshot.data()) as Record<string, unknown>) : null;
-  },
-  ["firestore-document"],
-  { revalidate: 60 },
-) as <T>(name: string, id: string) => Promise<T | null>;
+export function getOne<T>(name: string, id: string): Promise<T | null> {
+  let reader = documentReaders.get(name);
+  if (!reader) {
+    reader = unstable_cache(
+      async (docId: string) => {
+        const snapshot = await getDoc(doc(db(), name, docId));
+        return snapshot.exists() ? (plain(snapshot.data()) as Record<string, unknown>) : null;
+      },
+      ["firestore-document", name],
+      { tags: [collectionTag(name)], revalidate: CACHE_SECONDS },
+    );
+    documentReaders.set(name, reader);
+  }
+  return reader(id) as Promise<T | null>;
+}
 
 // Sorting happens here rather than in Firestore, because Firestore's orderBy
 // drops documents that are missing the field. The collections are small.
@@ -123,12 +159,12 @@ export type GalleryAlbum = {
 };
 
 export async function getSermons() {
-  return byDate(await getArchive<Sermon>("sermons"), "date", "desc");
+  return byDate(await getAll<Sermon>("sermons"), "date", "desc");
 }
 
 // Summaries only (no body). The full text comes from getArticle.
 export async function getArticles() {
-  return byDate(await getArchive<Article>("articles", ["body"]), "date", "desc");
+  return byDate(await getAll<Article>("articles", ["body"]), "date", "desc");
 }
 
 export async function getEvents() {
