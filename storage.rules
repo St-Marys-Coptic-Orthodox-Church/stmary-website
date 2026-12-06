@@ -1,0 +1,75 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// images/{folder}/{file}
+//   Images uploaded through the FireCMS admin (cms/). Folders: events,
+//   sermons, articles, staff, gallery. Shown on the public website.
+//
+// archive/{type}/{file}
+//   Sermon audio and article PDFs/images copied from the old website.
+//   Written only by the one-off migration (admin credentials bypass rules).
+//
+// Admins are the verified Google accounts whose lowercase email has a
+// document in the Firestore `admins` collection (see firestore.rules).
+//
+// ===============================================================
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function myEmail() {
+      return isAuthenticated()
+          && request.auth.token.email is string
+          && request.auth.token.email_verified == true
+        ? request.auth.token.email.lower()
+        : '';
+    }
+
+    function isAdmin() {
+      return myEmail() != ''
+        && firestore.exists(/databases/(default)/documents/admins/$(myEmail()));
+    }
+
+    // An image no larger than 10 MB.
+    function isValidImageUpload() {
+      return request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    // CMS images: public read (the public website shows them),
+    // admin-only upload and delete.
+    match /images/{folder}/{file} {
+      allow read: if true;
+      allow create, update: if isAdmin()
+        && folder in ['events', 'sermons', 'articles', 'staff', 'gallery']
+        && isValidImageUpload();
+      allow delete: if isAdmin();
+    }
+
+    // Old-site archive: public read, no client writes.
+    match /archive/{type}/{file} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Everything else: denied.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

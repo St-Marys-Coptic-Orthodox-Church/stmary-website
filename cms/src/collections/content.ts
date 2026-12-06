@@ -93,7 +93,8 @@ export const articlesCollection = buildCollection({
         language: { name: "Language", dataType: "string", enumValues: languageEnum },
         coverImage: imageProperty("Cover Image", "articles"),
         excerpt: { name: "Excerpt", dataType: "string", multiline: true, validation: { max: 1000 } },
-        body: { name: "Body", dataType: "string", markdown: true, validation: { max: 200000 } }
+        body: { name: "Body", dataType: "string", markdown: true, validation: { max: 200000 } },
+        pdfUrl: urlProperty("PDF link", "Optional: the article as a PDF")
     }
 });
 
@@ -178,5 +179,33 @@ export const settingsCollection = buildCollection({
         archangelStreamUrl: urlProperty("Archangel Michael's Live Stream URL (YouTube embed)"),
         stMaryChannelId: { name: "St. Mary's YouTube Channel ID (sermons feed)", dataType: "string", validation: { max: 100 } },
         archangelPlaylistId: { name: "Archangel Michael's YouTube Playlist ID (sermons feed)", dataType: "string", validation: { max: 100 } }
+    }
+});
+
+const days = {
+    Sunday: "Sunday",
+    Monday: "Monday",
+    Tuesday: "Tuesday",
+    Wednesday: "Wednesday",
+    Thursday: "Thursday",
+    Friday: "Friday",
+    Saturday: "Saturday"
+};
+
+export const servicesCollection = buildCollection({
+    id: "services",
+    path: "services",
+    name: "Weekly Schedule",
+    singularName: "Service",
+    description: "The regular weekly services shown on the homepage.",
+    icon: "Schedule",
+    group: "Site",
+    initialSort: ["order", "asc"],
+    properties: {
+        name: { name: "Service", description: "e.g. Arabic Liturgy", dataType: "string", validation: { required: true, max: 200 } },
+        day: { name: "Day", dataType: "string", enumValues: days, validation: { required: true } },
+        startTime: { name: "Starts", description: "e.g. 8:30 AM", dataType: "string", validation: { required: true, max: 20 } },
+        endTime: { name: "Ends", description: "e.g. 11:30 AM", dataType: "string", validation: { max: 20 } },
+        order: { name: "Display Order", dataType: "number", validation: { min: 0, max: 10000 } }
     }
 });

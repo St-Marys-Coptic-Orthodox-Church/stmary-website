@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import CopticCross from "@/components/CopticCross";
 import type { SiteSettings } from "@/lib/settings";
 
 type NavChild = { label: string; href: string; external?: boolean };
@@ -52,9 +53,9 @@ function buildNav(s: SiteSettings): NavItem[] {
     {
       label: "About Us",
       children: [
-        { label: "History of the Coptic Church", href: "/about-us" },
         { label: "History of St. Mary's", href: "/about-us#history" },
-        { label: "Attending Church Etiquette", href: "/about-us#etiquette" },
+        { label: "History of the Coptic Church", href: "/about-us#coptic-church-history" },
+        { label: "Attending Church Etiquette", href: "/about-us#church-etiquette" },
         { label: "Dress Code", href: "/about-us#dress-code" },
         { label: "Clergy & Staff", href: "/staff" },
         { label: "Our Community", href: "/staff" },
@@ -81,78 +82,92 @@ export default function Navbar({ settings }: { settings: SiteSettings }) {
   const nav = buildNav(settings);
   const donateUrl = settings.donateUrl ?? "/donate";
 
+  const chevron = (
+    <svg className="size-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+    </svg>
+  );
+  const external = (child: NavChild) =>
+    child.external ? { target: "_blank", rel: "noopener noreferrer" } : {};
+
   return (
-    <header className="bg-[var(--primary)] shadow-lg sticky top-0 z-50">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6">
-        <div className="flex items-center justify-between h-16">
-          {/* Logo */}
-          <Link href="/" className="flex items-center gap-3 flex-shrink-0">
-            <div className="w-10 h-10 rounded-full bg-[var(--gold)] flex items-center justify-center text-white font-bold text-lg">
-              ✝
-            </div>
-            <span className="text-white font-semibold text-sm sm:text-base leading-tight">
-              St. Mary&apos;s<br />
-              <span className="text-[var(--gold-light)] text-xs font-normal">Coptic Orthodox Church</span>
+    <header className="sticky top-0 z-50 border-b border-hairline bg-paper/95 backdrop-blur-sm">
+      <div className="mx-auto max-w-6xl px-6">
+        <div className="flex h-16 items-center justify-between gap-6">
+          <Link href="/" className="flex shrink-0 items-center gap-3 text-ink">
+            <CopticCross className="size-6 text-accent" />
+            <span className="text-[15px] leading-tight font-medium">
+              St. Mary&apos;s
+              <span className="block text-[13px] font-normal text-ink-2">Coptic Orthodox Church</span>
             </span>
           </Link>
 
-          {/* Desktop Nav */}
-          <nav className="hidden md:flex items-center gap-1">
+          <nav className="hidden items-center gap-1 md:flex" aria-label="Main">
             {nav.map((item) => {
               if (hasHref(item)) {
                 return (
-                  <Link key={item.label} href={item.href} className="text-white/90 hover:text-white px-3 py-2 text-sm font-medium transition-colors">
+                  <Link
+                    key={item.label}
+                    href={item.href}
+                    className="rounded-lg px-3 py-2 text-sm text-ink-2 transition-colors hover:bg-raised hover:text-ink"
+                  >
                     {item.label}
                   </Link>
                 );
               }
 
+              const open = openDropdown === item.label;
               return (
                 <div
                   key={item.label}
-                  className="relative group"
+                  className="relative"
                   onMouseEnter={() => setOpenDropdown(item.label)}
                   onMouseLeave={() => setOpenDropdown(null)}
                 >
-                  <button className="text-white/90 hover:text-white px-3 py-2 text-sm font-medium flex items-center gap-1 transition-colors">
+                  <button
+                    className="flex items-center gap-1 rounded-lg px-3 py-2 text-sm text-ink-2 transition-colors hover:bg-raised hover:text-ink"
+                    aria-expanded={open}
+                    onClick={() => setOpenDropdown(open ? null : item.label)}
+                  >
                     {item.label}
-                    <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                    </svg>
+                    {chevron}
                   </button>
 
-                  {openDropdown === item.label && (
-                    <div className="absolute top-full left-0 mt-0 bg-white shadow-xl rounded-b border-t-2 border-[var(--gold)] z-50 min-w-[200px]">
-                      {hasGroups(item) ? (
-                        <div className="flex gap-0 divide-x divide-gray-100">
-                          {item.groups.map((group) => (
-                            <div key={group.label} className="min-w-[200px] p-3">
-                              <p className="text-xs font-bold text-gray-400 uppercase tracking-wider px-1 mb-2">{group.label}</p>
-                              {group.items.map((child) => (
-                                <Link
-                                  key={child.label}
-                                  href={child.href}
-                                  target={child.external ? "_blank" : undefined}
-                                  rel={child.external ? "noopener noreferrer" : undefined}
-                                  className="block px-2 py-1.5 text-sm text-gray-700 hover:bg-[var(--muted)] hover:text-[var(--primary)] rounded transition-colors"
-                                >
-                                  {child.label}
-                                </Link>
-                              ))}
-                            </div>
-                          ))}
-                        </div>
-                      ) : hasChildren(item) ? (
-                        item.children.map((child) => (
-                          <Link
-                            key={child.label}
-                            href={child.href}
-                            className="block px-4 py-2.5 text-sm text-gray-700 hover:bg-[var(--muted)] hover:text-[var(--primary)] transition-colors"
-                          >
-                            {child.label}
-                          </Link>
-                        ))
-                      ) : null}
+                  {open && (
+                    <div className="absolute top-full left-0 z-50 pt-2">
+                      <div className="rounded-xl border border-hairline bg-card p-2 shadow-[0_8px_24px_rgba(31,27,22,0.08)]">
+                        {hasGroups(item) ? (
+                          <div className="flex gap-2">
+                            {item.groups.map((group) => (
+                              <div key={group.label} className="w-56">
+                                <p className="px-3 pt-2 pb-1 text-xs text-ink-3">{group.label}</p>
+                                {group.items.map((child) => (
+                                  <Link
+                                    key={child.label}
+                                    href={child.href}
+                                    {...external(child)}
+                                    className="block rounded-lg px-3 py-2 text-sm text-ink transition-colors hover:bg-raised"
+                                  >
+                                    {child.label}
+                                  </Link>
+                                ))}
+                              </div>
+                            ))}
+                          </div>
+                        ) : hasChildren(item) ? (
+                          <div className="w-60">
+                            {item.children.map((child) => (
+                              <Link
+                                key={child.label}
+                                href={child.href}
+                                className="block rounded-lg px-3 py-2 text-sm text-ink transition-colors hover:bg-raised"
+                              >
+                                {child.label}
+                              </Link>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -160,69 +175,79 @@ export default function Navbar({ settings }: { settings: SiteSettings }) {
             })}
           </nav>
 
-          {/* Donate */}
-          <div className="hidden md:flex items-center gap-2">
-            <Link href={donateUrl} className="bg-[var(--gold)] hover:bg-[var(--gold-light)] text-white text-sm font-semibold px-4 py-2 rounded transition-colors">
-              Donate
-            </Link>
-          </div>
+          <Link
+            href={donateUrl}
+            className="hidden h-9 items-center rounded-lg bg-accent px-4 text-sm font-medium text-white transition-colors hover:bg-accent-hover md:flex"
+          >
+            Donate
+          </Link>
 
-          {/* Mobile menu button */}
-          <button className="md:hidden text-white p-2" onClick={() => setMobileOpen(!mobileOpen)} aria-label="Toggle menu">
-            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <button
+            className="rounded-lg p-2 text-ink md:hidden"
+            onClick={() => setMobileOpen(!mobileOpen)}
+            aria-label="Menu"
+            aria-expanded={mobileOpen}
+          >
+            <svg className="size-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden>
               {mobileOpen ? (
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
               ) : (
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4 7h16M4 12h16M4 17h16" />
               )}
             </svg>
           </button>
         </div>
       </div>
 
-      {/* Mobile menu */}
       {mobileOpen && (
-        <div className="md:hidden bg-[var(--primary-dark)] border-t border-white/10 max-h-[80vh] overflow-y-auto">
+        <div className="max-h-[80vh] overflow-y-auto border-t border-hairline bg-paper px-4 py-2 md:hidden">
           {nav.map((item) => (
             <div key={item.label}>
               {hasHref(item) ? (
-                <Link href={item.href} className="block text-white/90 hover:text-white px-4 py-3 text-sm font-medium transition-colors" onClick={() => setMobileOpen(false)}>
+                <Link
+                  href={item.href}
+                  className="block rounded-lg px-3 py-3 text-[15px] text-ink"
+                  onClick={() => setMobileOpen(false)}
+                >
                   {item.label}
                 </Link>
               ) : (
                 <>
                   <button
-                    className="w-full text-left text-white/90 px-4 py-3 text-sm font-medium flex justify-between items-center"
+                    className="flex w-full items-center justify-between rounded-lg px-3 py-3 text-start text-[15px] text-ink"
+                    aria-expanded={openDropdown === item.label}
                     onClick={() => setOpenDropdown(openDropdown === item.label ? null : item.label)}
                   >
                     {item.label}
-                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                    </svg>
+                    {chevron}
                   </button>
                   {openDropdown === item.label && (
-                    <div className="bg-[var(--primary)] pl-4">
-                      {hasGroups(item)
-                        ? item.groups.flatMap((g) => g.items).map((child) => (
-                            <Link key={child.label} href={child.href} target={child.external ? "_blank" : undefined} rel={child.external ? "noopener noreferrer" : undefined} className="block text-white/80 hover:text-white px-4 py-2 text-sm" onClick={() => setMobileOpen(false)}>
-                              {child.label}
-                            </Link>
-                          ))
-                        : hasChildren(item)
-                        ? item.children.map((child) => (
-                            <Link key={child.label} href={child.href} className="block text-white/80 hover:text-white px-4 py-2 text-sm" onClick={() => setMobileOpen(false)}>
-                              {child.label}
-                            </Link>
-                          ))
-                        : null}
+                    <div className="ps-3 pb-2">
+                      {(hasGroups(item) ? item.groups.flatMap((g) => g.items) : hasChildren(item) ? item.children : []).map(
+                        (child) => (
+                          <Link
+                            key={child.label}
+                            href={child.href}
+                            {...external(child)}
+                            className="block rounded-lg px-3 py-2 text-sm text-ink-2"
+                            onClick={() => setMobileOpen(false)}
+                          >
+                            {child.label}
+                          </Link>
+                        ),
+                      )}
                     </div>
                   )}
                 </>
               )}
             </div>
           ))}
-          <div className="px-4 py-3">
-            <Link href={donateUrl} className="block w-full text-center bg-[var(--gold)] text-white text-sm font-semibold px-4 py-2 rounded" onClick={() => setMobileOpen(false)}>
+          <div className="px-3 py-3">
+            <Link
+              href={donateUrl}
+              className="flex h-11 items-center justify-center rounded-lg bg-accent text-sm font-medium text-white"
+              onClick={() => setMobileOpen(false)}
+            >
               Donate
             </Link>
           </div>

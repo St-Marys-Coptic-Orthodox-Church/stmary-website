@@ -1,58 +1,53 @@
-import { getEvents } from "@/lib/content";
-import SectionHeader from "@/components/SectionHeader";
+import CopticCross from "@/components/CopticCross";
+import { PageHeader } from "@/components/SectionHeader";
+import { getEventsByTime, type Event } from "@/lib/content";
+import { eventParts, textDirection } from "@/lib/format";
 
 export const metadata = { title: "Events – St. Mary's Coptic Orthodox Church" };
 
-function formatDate(dateStr: string) {
-  const d = new Date(dateStr);
-  return {
-    month: d.toLocaleDateString("en-US", { month: "short" }),
-    day: d.getDate(),
-    full: d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" }),
-    time: d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }),
-  };
-}
-
 export default async function EventsPage() {
-  const events = await getEvents();
+  const { upcoming, past } = await getEventsByTime();
+
+  const list = (items: (Event & { id: string })[]) => (
+    <ul>
+      {items.map((e) => {
+        const when = eventParts(e.startDate);
+        return (
+          <li key={e.id} className="flex gap-5 border-b border-hairline py-5">
+            <div className="flex w-16 shrink-0 flex-col items-center rounded-lg border border-hairline bg-card py-2 text-ink">
+              <CopticCross className="size-3 text-accent" />
+              <span className="mt-1 text-xs text-ink-2">{when.month}</span>
+              <span className="text-xl leading-none font-medium tabular-nums">{when.day}</span>
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-[16px] text-ink" {...textDirection(e.title)}>
+                {e.title}
+              </h2>
+              <p className="mt-1 text-sm text-ink-2">
+                {e.isRecurring && e.recurringPattern ? e.recurringPattern : `${when.full}, ${when.time}`}
+                {e.location ? ` · ${e.location}` : ""}
+              </p>
+              {e.body && (
+                <p className="mt-2 text-sm leading-6 text-ink-2" {...textDirection(e.body)}>
+                  {e.body}
+                </p>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12">
-      <SectionHeader title="Events & Calendar" subtitle="Upcoming services, activities, and gatherings" />
-
-      {events.length === 0 ? (
-        <p className="text-gray-500 text-sm py-8 text-center">No events yet. Add one in the CMS admin.</p>
-      ) : (
-        <div className="space-y-4">
-          {events.map((event) => {
-            if (!event) return null;
-            const { month, day, full, time } = formatDate(event.startDate);
-            return (
-              <div key={event.id} className="bg-white border border-[var(--border)] rounded-xl p-5 flex items-start gap-5 hover:shadow-sm transition-shadow">
-                <div className="w-16 h-16 bg-[var(--muted)] border border-[var(--border)] rounded-xl flex flex-col items-center justify-center flex-shrink-0 text-[var(--primary)]">
-                  <span className="text-xs font-semibold uppercase">{month}</span>
-                  <span className="text-2xl font-bold leading-tight">{day}</span>
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap mb-1">
-                    {event.isRecurring && (
-                      <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-purple-100 text-purple-700">Recurring</span>
-                    )}
-                  </div>
-                  <h3 className="font-semibold text-gray-900">{event.title}</h3>
-                  <p className="text-gray-500 text-sm mt-1">{full}</p>
-                  <p className="text-gray-500 text-sm">
-                    {time}{event.location ? ` · ${event.location}` : ""}
-                  </p>
-                  {event.recurringPattern && (
-                    <p className="text-gray-400 text-xs mt-1 italic">{event.recurringPattern}</p>
-                  )}
-                  {event.body && <p className="text-gray-600 text-sm mt-2">{event.body}</p>}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+    <div className="mx-auto max-w-3xl px-6 py-16">
+      <PageHeader title="Events" subtitle="Gatherings, feasts and activities at St. Mary's" />
+      {upcoming.length === 0 ? <p className="text-[15px] text-ink-2">No upcoming events are listed right now.</p> : list(upcoming)}
+      {past.length > 0 && (
+        <section className="mt-16">
+          <h2 className="mb-2 font-display text-[22px] text-ink">Past events</h2>
+          {list(past)}
+        </section>
       )}
     </div>
   );

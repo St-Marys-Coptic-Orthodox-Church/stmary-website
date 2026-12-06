@@ -1,66 +1,61 @@
-import { getSermons } from "@/lib/content";
-import SectionHeader from "@/components/SectionHeader";
+import { LanguageFilter, Pager, readListParams } from "@/components/ListControls";
+import { PageHeader } from "@/components/SectionHeader";
+import { getSermons, paginate } from "@/lib/content";
+import { formatDate, textDirection } from "@/lib/format";
 
 export const metadata = { title: "Sermons – St. Mary's Coptic Orthodox Church" };
 
-export default async function SermonsPage() {
-  const sermons = await getSermons();
+export default async function SermonsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  const { lang, page } = readListParams(await searchParams);
+  const all = await getSermons();
+  const filtered = lang === "All" ? all : all.filter((s) => s.language === lang);
+  const { items, pages, page: current, total } = paginate(filtered, page);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12">
-      <SectionHeader title="Sermons" subtitle="Audio and video recordings from our clergy" />
+    <div className="mx-auto max-w-4xl px-6 py-16">
+      <PageHeader title="Sermons" subtitle="Recordings from our clergy, in English and Arabic" />
+      <LanguageFilter base="/sermons" lang={lang} total={total} />
 
-      <div className="flex flex-wrap gap-2 mb-8">
-        {["All", "English", "Arabic", "Fr. Yohanna", "Fr. David"].map((f) => (
-          <button
-            key={f}
-            className={`px-4 py-1.5 rounded-full text-sm border transition-colors ${
-              f === "All"
-                ? "bg-[var(--primary)] text-white border-[var(--primary)]"
-                : "border-[var(--border)] text-gray-600 hover:border-[var(--primary)] hover:text-[var(--primary)]"
-            }`}
-          >
-            {f}
-          </button>
-        ))}
-      </div>
-
-      {sermons.length === 0 ? (
-        <p className="text-gray-500 text-sm py-8 text-center">No sermons yet. Add one in the CMS admin.</p>
+      {items.length === 0 ? (
+        <p className="py-8 text-[15px] text-ink-2">No sermons yet.</p>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {sermons.map((sermon) => {
-            if (!sermon) return null;
-            const date = new Date(sermon.date).toLocaleDateString("en-US", {
-              year: "numeric", month: "long", day: "numeric",
-            });
-            return (
-              <div key={sermon.id} className="bg-white rounded-xl border border-[var(--border)] shadow-sm overflow-hidden hover:shadow-md transition-shadow">
-                <div className="bg-[var(--primary)] aspect-video flex items-center justify-center relative">
-                  <button className="w-14 h-14 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition-colors">
-                    <svg className="w-7 h-7 text-white ml-1" fill="currentColor" viewBox="0 0 24 24">
-                      <path d="M8 5v14l11-7z" />
-                    </svg>
-                  </button>
-                </div>
-                <div className="p-4">
-                  <div className="flex items-center gap-2 mb-2">
-                    {sermon.language && (
-                      <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${sermon.language === "Arabic" ? "bg-amber-100 text-amber-700" : "bg-blue-100 text-blue-700"}`}>
-                        {sermon.language}
-                      </span>
-                    )}
-                    <span className="text-gray-400 text-xs">{date}</span>
-                  </div>
-                  <h3 className="font-semibold text-gray-900 mb-1">{sermon.title}</h3>
-                  {sermon.speaker && <p className="text-gray-500 text-sm">{sermon.speaker}</p>}
-                  {sermon.body && <p className="text-gray-500 text-xs mt-2 line-clamp-2">{sermon.body}</p>}
-                </div>
+        <ul>
+          {items.map((s) => (
+            <li key={s.id} className="grid gap-2 border-b border-hairline py-5 sm:grid-cols-[136px_1fr_auto] sm:items-baseline sm:gap-6">
+              <p className="text-sm text-ink-3 tabular-nums">{formatDate(s.date, "short")}</p>
+              <div>
+                <h2 className="text-[16px] leading-snug text-ink" {...textDirection(s.title)}>
+                  {s.title}
+                </h2>
+                {s.speaker && <p className="mt-1 text-sm text-ink-2">{s.speaker}</p>}
+                {s.body && (
+                  <p className="mt-2 line-clamp-2 text-sm leading-6 text-ink-2" {...textDirection(s.body)}>
+                    {s.body}
+                  </p>
+                )}
               </div>
-            );
-          })}
-        </div>
+              <div className="flex gap-4 text-sm font-medium">
+                {s.videoUrl && (
+                  <a href={s.videoUrl} target="_blank" rel="noopener noreferrer" className="text-accent hover:text-accent-hover">
+                    Watch
+                  </a>
+                )}
+                {s.audioUrl && (
+                  <a href={s.audioUrl} target="_blank" rel="noopener noreferrer" className="text-accent hover:text-accent-hover">
+                    Listen
+                  </a>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
+
+      <Pager base="/sermons" lang={lang} page={current} pages={pages} />
     </div>
   );
 }
