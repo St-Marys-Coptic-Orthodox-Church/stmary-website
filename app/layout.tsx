@@ -5,6 +5,10 @@ import Footer from "@/components/Footer";
 import { getSiteSettings } from "@/lib/settings";
 import "./globals.css";
 
+// Re-read content from Firestore at most once a minute, so CMS edits show up
+// on the site within about a minute without a rebuild.
+export const revalidate = 60;
+
 const geist = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 
 export const metadata: Metadata = {

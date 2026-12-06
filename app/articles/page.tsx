@@ -1,14 +1,10 @@
-import client from "@/tina/__generated__/client";
+import { getArticles } from "@/lib/content";
 import SectionHeader from "@/components/SectionHeader";
 
 export const metadata = { title: "Articles – St. Mary's Coptic Orthodox Church" };
 
 export default async function ArticlesPage() {
-  const { data } = await client.queries.articleConnection({ sort: "date" });
-  const articles = (data.articleConnection.edges ?? [])
-    .map((e) => e?.node)
-    .filter(Boolean)
-    .reverse();
+  const articles = await getArticles();
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12">

@@ -1,5 +1,5 @@
 import Image from "next/image";
-import client from "@/tina/__generated__/client";
+import { getStaff } from "@/lib/content";
 import SectionHeader from "@/components/SectionHeader";
 
 export const metadata = { title: "Clergy & Staff – St. Mary's Coptic Orthodox Church" };
@@ -27,10 +27,7 @@ function Avatar({ name, photo, large }: { name: string; photo?: string | null; l
 }
 
 export default async function StaffPage() {
-  const { data } = await client.queries.staffConnection({ sort: "order" });
-  const all = (data.staffConnection.edges ?? [])
-    .map((e) => e?.node)
-    .filter(Boolean);
+  const all = await getStaff();
 
   const clergy = all.filter((p) => p?.type === "Clergy");
   const others = all.filter((p) => p?.type !== "Clergy");

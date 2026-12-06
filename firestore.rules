@@ -1,0 +1,359 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Public website content. Anyone can read (the public Next.js site reads it
+// without signing in). Only admins can write, through the FireCMS app in cms/.
+// FireCMS may store null for empty optional fields, so optional fields accept
+// null. Dates are Firestore timestamps.
+//
+// Collection: pages        (ID: auto)
+//   - title: string (required, 1-200)
+//   - description: string (optional, <=500)
+//   - body: string, markdown (optional, <=200000)
+//
+// Collection: announcements (ID: auto)
+//   - title: string (required, 1-200)
+//   - date: timestamp (required)
+//   - language: 'English' | 'Arabic' (optional)
+//   - body: string, markdown (optional, <=50000)
+//
+// Collection: events       (ID: auto)
+//   - title: string (required, 1-200)
+//   - startDate: timestamp (required)
+//   - endDate: timestamp (optional)
+//   - location: string (optional, <=200)
+//   - isRecurring: bool (optional)
+//   - recurringPattern: string (optional, <=200)
+//   - image: string URL or /site/path (optional, <=2000)
+//   - body: string (optional, <=10000)
+//
+// Collection: sermons      (ID: auto)
+//   - title: string (required, 1-200)
+//   - date: timestamp (required)
+//   - speaker: string (optional, <=200)
+//   - language: 'English' | 'Arabic' (optional)
+//   - audioUrl, videoUrl, thumbnail: string URL (optional, <=2000)
+//   - body: string (optional, <=10000)
+//
+// Collection: articles     (ID: auto)
+//   - title: string (required, 1-200)
+//   - date: timestamp (required)
+//   - author: string (optional, <=200)
+//   - language: 'English' | 'Arabic' (optional)
+//   - coverImage: string URL (optional, <=2000)
+//   - excerpt: string (optional, <=1000)
+//   - body: string, markdown (optional, <=200000)
+//
+// Collection: staff        (ID: auto)
+//   - name: string (required, 1-200)
+//   - title: string (required, 1-200)
+//   - type: 'Clergy' | 'Deacon' | 'Staff' | 'Community' (optional)
+//   - photo: string URL (optional, <=2000)
+//   - email: string (optional, <=200) - church contact email, shown publicly
+//   - phone: string (optional, <=50)  - church contact phone, shown publicly
+//   - body: string (optional, <=10000)
+//   - order: number (optional, 0-10000)
+//
+// Collection: gallery      (ID: auto)
+//   - title: string (required, 1-200)
+//   - date: timestamp (optional)
+//   - coverImage: string URL (optional, <=2000)
+//   - description: string (optional, <=5000)
+//   - photos: list of maps {src: string URL, caption: string} (optional, <=500 items)
+//     Note: rules cannot loop, so items inside the list are not checked one by one.
+//
+// Collection: settings     (ID: 'site' only)
+//   - address, phone, email, donateUrl, the form/link URLs, stream URLs,
+//     YouTube channel/playlist IDs: all optional strings with size limits.
+//
+// Collection: admins       (ID: the admin's Google email, lowercase)
+//   - name: string (optional, <=200)
+//   - note: string (optional, <=500)
+//   - addedAt: timestamp (optional, set by the CMS on create)
+//   Who can edit the site. Private: a signed-in user can read only their own
+//   doc (the CMS checks it at sign-in); admins can read and manage all of them.
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Lowercased email from a verified Google sign-in, or '' if none.
+    function myEmail() {
+      return isAuthenticated()
+          && request.auth.token.email is string
+          && request.auth.token.email_verified == true
+        ? request.auth.token.email.lower()
+        : '';
+    }
+
+    // An admin is a verified user whose email has a doc in /admins.
+    function isAdmin() {
+      return myEmail() != ''
+        && exists(/databases/$(database)/documents/admins/$(myEmail()));
+    }
+
+    function hasOnlyAllowedFields(d, fields) {
+      return d.keys().hasOnly(fields);
+    }
+
+    function hasRequiredFields(d, fields) {
+      return d.keys().hasAll(fields);
+    }
+
+    // Required string within length limits.
+    function reqStr(d, f, maxLen) {
+      return f in d && d[f] is string && d[f].size() >= 1 && d[f].size() <= maxLen;
+    }
+
+    // Optional string: missing, null, or a string within the limit.
+    function optStr(d, f, maxLen) {
+      return !(f in d) || d[f] == null || (d[f] is string && d[f].size() <= maxLen);
+    }
+
+    // Optional URL: missing, null, empty, an http(s) URL, or a site path such
+    // as /uploads/photo.jpg (existing images live in the website's /public).
+    function optUrl(d, f) {
+      return !(f in d) || d[f] == null || d[f] == ''
+        || (d[f] is string && d[f].size() <= 2000
+            && (d[f].matches('^https://.*') || d[f].matches('^http://.*')
+                || d[f].matches('^/[^/].*')));
+    }
+
+    function reqTimestamp(d, f) {
+      return f in d && d[f] is timestamp;
+    }
+
+    function optTimestamp(d, f) {
+      return !(f in d) || d[f] == null || d[f] is timestamp;
+    }
+
+    function optBool(d, f) {
+      return !(f in d) || d[f] == null || d[f] is bool;
+    }
+
+    function optNumberInRange(d, f, minV, maxV) {
+      return !(f in d) || d[f] == null || (d[f] is number && d[f] >= minV && d[f] <= maxV);
+    }
+
+    function optEnum(d, f, values) {
+      return !(f in d) || d[f] == null || d[f] in values;
+    }
+
+    function optList(d, f, maxSize) {
+      return !(f in d) || d[f] == null || (d[f] is list && d[f].size() <= maxSize);
+    }
+
+    function isValidAdminEmailId(email) {
+      return email.size() <= 200
+        && email == email.lower()
+        && email.matches('^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$');
+    }
+
+    // ===============================================================
+    // Domain Validators (used on both create and update)
+    // ===============================================================
+
+    function isValidPage(d) {
+      return hasOnlyAllowedFields(d, ['title', 'description', 'body'])
+        && hasRequiredFields(d, ['title'])
+        && reqStr(d, 'title', 200)
+        && optStr(d, 'description', 500)
+        && optStr(d, 'body', 200000);
+    }
+
+    function isValidAnnouncement(d) {
+      return hasOnlyAllowedFields(d, ['title', 'date', 'language', 'body'])
+        && hasRequiredFields(d, ['title', 'date'])
+        && reqStr(d, 'title', 200)
+        && reqTimestamp(d, 'date')
+        && optEnum(d, 'language', ['English', 'Arabic'])
+        && optStr(d, 'body', 50000);
+    }
+
+    function isValidEvent(d) {
+      return hasOnlyAllowedFields(d, ['title', 'startDate', 'endDate', 'location',
+                                      'isRecurring', 'recurringPattern', 'image', 'body'])
+        && hasRequiredFields(d, ['title', 'startDate'])
+        && reqStr(d, 'title', 200)
+        && reqTimestamp(d, 'startDate')
+        && optTimestamp(d, 'endDate')
+        && optStr(d, 'location', 200)
+        && optBool(d, 'isRecurring')
+        && optStr(d, 'recurringPattern', 200)
+        && optUrl(d, 'image')
+        && optStr(d, 'body', 10000);
+    }
+
+    function isValidSermon(d) {
+      return hasOnlyAllowedFields(d, ['title', 'date', 'speaker', 'language',
+                                      'audioUrl', 'videoUrl', 'thumbnail', 'body'])
+        && hasRequiredFields(d, ['title', 'date'])
+        && reqStr(d, 'title', 200)
+        && reqTimestamp(d, 'date')
+        && optStr(d, 'speaker', 200)
+        && optEnum(d, 'language', ['English', 'Arabic'])
+        && optUrl(d, 'audioUrl')
+        && optUrl(d, 'videoUrl')
+        && optUrl(d, 'thumbnail')
+        && optStr(d, 'body', 10000);
+    }
+
+    function isValidArticle(d) {
+      return hasOnlyAllowedFields(d, ['title', 'date', 'author', 'language',
+                                      'coverImage', 'excerpt', 'body'])
+        && hasRequiredFields(d, ['title', 'date'])
+        && reqStr(d, 'title', 200)
+        && reqTimestamp(d, 'date')
+        && optStr(d, 'author', 200)
+        && optEnum(d, 'language', ['English', 'Arabic'])
+        && optUrl(d, 'coverImage')
+        && optStr(d, 'excerpt', 1000)
+        && optStr(d, 'body', 200000);
+    }
+
+    function isValidStaff(d) {
+      return hasOnlyAllowedFields(d, ['name', 'title', 'type', 'photo',
+                                      'email', 'phone', 'body', 'order'])
+        && hasRequiredFields(d, ['name', 'title'])
+        && reqStr(d, 'name', 200)
+        && reqStr(d, 'title', 200)
+        && optEnum(d, 'type', ['Clergy', 'Deacon', 'Staff', 'Community'])
+        && optUrl(d, 'photo')
+        && optStr(d, 'email', 200)
+        && optStr(d, 'phone', 50)
+        && optStr(d, 'body', 10000)
+        && optNumberInRange(d, 'order', 0, 10000);
+    }
+
+    function isValidGalleryAlbum(d) {
+      return hasOnlyAllowedFields(d, ['title', 'date', 'coverImage', 'description', 'photos'])
+        && hasRequiredFields(d, ['title'])
+        && reqStr(d, 'title', 200)
+        && optTimestamp(d, 'date')
+        && optUrl(d, 'coverImage')
+        && optStr(d, 'description', 5000)
+        && optList(d, 'photos', 500);
+    }
+
+    function isValidSettings(d) {
+      return hasOnlyAllowedFields(d, ['address', 'phone', 'email', 'donateUrl',
+          'announcementsUrl', 'announcementsArchiveUrl', 'virtualMeetingsUrl',
+          'sundaySchoolUrl', 'venueRequestUrl', 'prayerRequestUrl', 'commemorationUrl',
+          'priestVisitationUrl', 'askQuestionUrl', 'suggestionUrl', 'stMaryStreamUrl',
+          'archangelStreamUrl', 'stMaryChannelId', 'archangelPlaylistId'])
+        && optStr(d, 'address', 300)
+        && optStr(d, 'phone', 50)
+        && optStr(d, 'email', 200)
+        // donateUrl may be a site path like /donate, so it is not URL-checked.
+        && optStr(d, 'donateUrl', 2000)
+        && optUrl(d, 'announcementsUrl')
+        && optUrl(d, 'announcementsArchiveUrl')
+        && optUrl(d, 'virtualMeetingsUrl')
+        && optUrl(d, 'sundaySchoolUrl')
+        && optUrl(d, 'venueRequestUrl')
+        && optUrl(d, 'prayerRequestUrl')
+        && optUrl(d, 'commemorationUrl')
+        && optUrl(d, 'priestVisitationUrl')
+        && optUrl(d, 'askQuestionUrl')
+        && optUrl(d, 'suggestionUrl')
+        && optUrl(d, 'stMaryStreamUrl')
+        && optUrl(d, 'archangelStreamUrl')
+        && optStr(d, 'stMaryChannelId', 100)
+        && optStr(d, 'archangelPlaylistId', 100);
+    }
+
+    function isValidAdmin(d) {
+      return hasOnlyAllowedFields(d, ['name', 'note', 'addedAt'])
+        && optStr(d, 'name', 200)
+        && optStr(d, 'note', 500)
+        && optTimestamp(d, 'addedAt');
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    // Public content: anyone may read (explicitly required: it is the public
+    // website). Only admins may write, and every write must be valid.
+
+    match /pages/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidPage(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /announcements/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidAnnouncement(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /events/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidEvent(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /sermons/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidSermon(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /articles/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidArticle(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /staff/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidStaff(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /gallery/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidGalleryAlbum(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // A single settings document. It cannot be deleted from the client.
+    match /settings/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin() && id == 'site' && isValidSettings(request.resource.data);
+      allow delete: if false;
+    }
+
+    // The admin allowlist. Never public: it holds email addresses.
+    match /admins/{email} {
+      // Own doc: lets the CMS check "am I an admin?" at sign-in. The read is
+      // allowed whether or not the doc exists, so non-admins get "not found".
+      allow get: if myEmail() != '' && myEmail() == email;
+      // Admins see and manage the whole list from the CMS.
+      allow read: if isAdmin();
+      allow create, update: if isAdmin()
+        && isValidAdminEmailId(email)
+        && isValidAdmin(request.resource.data);
+      // Admins may remove others, but not themselves (prevents lockout).
+      allow delete: if isAdmin() && email != myEmail();
+    }
+
+    // Everything else: denied.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

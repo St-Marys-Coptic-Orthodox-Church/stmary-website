@@ -1,0 +1,6 @@
+# Firebase App Hosting settings for the public website (the Next.js app at the repo root).
+# https://firebase.google.com/docs/app-hosting/configure
+runConfig:
+  # Scale to zero when idle, and cap instances to keep costs predictable.
+  minInstances: 0
+  maxInstances: 2

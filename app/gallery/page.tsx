@@ -1,14 +1,10 @@
-import client from "@/tina/__generated__/client";
+import { getGalleryAlbums } from "@/lib/content";
 import SectionHeader from "@/components/SectionHeader";
 
 export const metadata = { title: "Gallery – St. Mary's Coptic Orthodox Church" };
 
 export default async function GalleryPage() {
-  const { data } = await client.queries.galleryConnection({ sort: "date" });
-  const albums = (data.galleryConnection.edges ?? [])
-    .map((e) => e?.node)
-    .filter(Boolean)
-    .reverse();
+  const albums = await getGalleryAlbums();
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12">
