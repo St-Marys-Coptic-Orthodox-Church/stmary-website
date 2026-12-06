@@ -1,36 +1,48 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# St. Mary's Coptic Orthodox Church website
 
-## Getting Started
+The website of St. Mary's Coptic Orthodox Church in Palatine, Illinois, and the admin app used to edit it.
 
-First, run the development server:
+- **Website:** https://stmary-website--stmary-website.us-east4.hosted.app
+- **Admin (CMS):** https://stmary-website.web.app
+
+## How it works
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.png">
+  <img src="docs/architecture.png" alt="Architecture: visitors use the Next.js website on Firebase App Hosting, which reads Firestore and the YouTube sermon feed; admins sign in to FireCMS with Google, write to Firestore and Cloud Storage, and each save refreshes the website; pushes to GitHub main deploy the website.">
+</picture>
+
+An interactive copy of the diagram is in [`docs/architecture.html`](docs/architecture.html).
+
+- **Website** (`app/`, `components/`, `lib/`): Next.js, deployed by Firebase App Hosting on every push to `main`. Pages read content from Cloud Firestore and cache it for up to a day.
+- **Admin** (`cms/`): a FireCMS app on Firebase Hosting. Editors sign in with Google; only emails listed in the Firestore `admins` collection get in.
+- **Instant updates:** after every save or delete, the admin calls the website's `/api/revalidate` endpoint, which checks the editor's sign-in and refreshes that part of the site.
+- **Files:** sermon audio, article PDFs and images are in Cloud Storage. Anyone can view them; only admins can upload.
+- **Security rules:** `firestore.rules` and `storage.rules`. Site content is public to read; only admins can write.
+
+## Editing content
+
+Sign in to the admin with a Google account on the admin list. Existing admins can add others under **Admins**, using the person's Google email in lowercase as the ID.
+
+## Development
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev        # website at http://localhost:3000
+
+cd cms
+npm install
+npm run dev        # admin at http://localhost:5173
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Both read and write the live Firebase project (`stmary-website`).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Deploying
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- **Website:** merge to `main`; App Hosting builds and deploys it.
+- **Admin:** `cd cms && npm run build`, then `firebase deploy --only hosting` from the repo root.
+- **Security rules:** `firebase deploy --only firestore:rules,storage`.
 
-## Learn More
+## Credits
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Design pass with [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky (CC BY 4.0). Diagram made with [stack-diagram](https://github.com/caru-ini/stack-diagram).
