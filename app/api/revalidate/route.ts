@@ -16,6 +16,8 @@ const PROJECT = "stmary-website";
 const CMS_ORIGINS = new Set([
   "https://stmary-website.web.app",
   "https://stmary-website.firebaseapp.com",
+  "https://admin-stmarychicago.web.app",
+  "https://admin.stmaryofchicago.org",
   "http://localhost:5173",
 ]);
 

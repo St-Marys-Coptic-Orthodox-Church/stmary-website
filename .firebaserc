@@ -2,6 +2,20 @@
   "projects": {
     "default": "stmary-website"
   },
-  "targets": {},
+  "targets": {
+    "stmary-website": {
+      "hosting": {
+        "website": [
+          "stmarychicago"
+        ],
+        "cms": [
+          "admin-stmarychicago"
+        ],
+        "cms-legacy": [
+          "stmary-website"
+        ]
+      }
+    }
+  },
   "etags": {}
 }

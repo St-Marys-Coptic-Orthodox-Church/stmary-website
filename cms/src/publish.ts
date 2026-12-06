@@ -1,8 +1,8 @@
 import type { EntityCallbacks, FireCMSContext } from "@firecms/core";
 
 // The public website. After a save or delete, the CMS asks it to refresh that
-// collection so the change shows right away. Update this if the site moves to
-// a custom domain (keep the old address working until the CMS is redeployed).
+// collection so the change shows right away. This is App Hosting's own address,
+// which keeps working whatever custom domain (www.stmaryofchicago.org) is in front.
 export const SITE_URL = "https://stmary-website--stmary-website.us-east4.hosted.app";
 
 async function refreshSite(collection: string, context: FireCMSContext) {
