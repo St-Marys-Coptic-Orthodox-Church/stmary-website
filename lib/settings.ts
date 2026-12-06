@@ -1,4 +1,4 @@
-import client from "@/tina/__generated__/client";
+import { getOne } from "@/lib/content";
 
 export type SiteSettings = {
   address?: string | null;
@@ -44,8 +44,12 @@ const defaults: SiteSettings = {
 
 export async function getSiteSettings(): Promise<SiteSettings> {
   try {
-    const { data } = await client.queries.settings({ relativePath: "site.md" });
-    return { ...defaults, ...data.settings };
+    const saved = await getOne<SiteSettings>("settings", "site");
+    // Empty fields fall back to the defaults.
+    const filled = Object.fromEntries(
+      Object.entries(saved ?? {}).filter(([, v]) => v !== null && v !== "")
+    );
+    return { ...defaults, ...filled };
   } catch {
     return defaults;
   }

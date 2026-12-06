@@ -1,14 +1,10 @@
-import client from "@/tina/__generated__/client";
+import { getSermons } from "@/lib/content";
 import SectionHeader from "@/components/SectionHeader";
 
 export const metadata = { title: "Sermons – St. Mary's Coptic Orthodox Church" };
 
 export default async function SermonsPage() {
-  const { data } = await client.queries.sermonConnection({ sort: "date" });
-  const sermons = (data.sermonConnection.edges ?? [])
-    .map((e) => e?.node)
-    .filter(Boolean)
-    .reverse();
+  const sermons = await getSermons();
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12">

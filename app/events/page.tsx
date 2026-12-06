@@ -1,4 +1,4 @@
-import client from "@/tina/__generated__/client";
+import { getEvents } from "@/lib/content";
 import SectionHeader from "@/components/SectionHeader";
 
 export const metadata = { title: "Events – St. Mary's Coptic Orthodox Church" };
@@ -14,10 +14,7 @@ function formatDate(dateStr: string) {
 }
 
 export default async function EventsPage() {
-  const { data } = await client.queries.eventConnection({ sort: "startDate" });
-  const events = (data.eventConnection.edges ?? [])
-    .map((e) => e?.node)
-    .filter(Boolean);
+  const events = await getEvents();
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12">
