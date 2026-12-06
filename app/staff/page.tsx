@@ -23,7 +23,7 @@ export default async function StaffPage() {
 
   return (
     <div className="mx-auto max-w-5xl px-6 py-16">
-      <PageHeader title="Clergy" subtitle="The priests who serve St. Mary's" />
+      <PageHeader title="Clergy" subtitle="Our priests, and the founder of St. Mary's" />
 
       {all.length === 0 && <p className="text-[15px] text-ink-2">No clergy listed yet.</p>}
 

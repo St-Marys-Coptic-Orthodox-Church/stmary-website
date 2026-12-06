@@ -31,22 +31,26 @@ function plain(value: unknown): unknown {
 
 type WithId<T> = T & { id: string };
 
-// Cached for 60 seconds, so pages with filters or pagination (which render on
-// each request) don't re-read a whole collection from Firestore every time.
 // Long fields listed in `omit` are dropped before caching: Next.js won't cache
 // an entry over 2 MB, and list pages only need summaries.
-const getAll = unstable_cache(
-  async (name: string, omit: string[] = []): Promise<WithId<Record<string, unknown>>[]> => {
-    const snapshot = await getDocs(collection(db(), name));
-    return snapshot.docs.map((d) => {
-      const data = plain(d.data()) as Record<string, unknown>;
-      for (const key of omit) delete data[key];
-      return { id: d.id, ...data };
-    });
-  },
-  ["firestore-collection"],
-  { revalidate: 60 },
-) as <T>(name: string, omit?: string[]) => Promise<WithId<T>[]>;
+async function readCollection(name: string, omit: string[] = []): Promise<WithId<Record<string, unknown>>[]> {
+  const snapshot = await getDocs(collection(db(), name));
+  return snapshot.docs.map((d) => {
+    const data = plain(d.data()) as Record<string, unknown>;
+    for (const key of omit) delete data[key];
+    return { id: d.id, ...data };
+  });
+}
+
+type CollectionReader = <T>(name: string, omit?: string[]) => Promise<WithId<T>[]>;
+
+// Cached for 60 seconds, so pages with filters or pagination (which render on
+// each request) don't re-read a whole collection from Firestore every time.
+const getAll = unstable_cache(readCollection, ["firestore-collection"], { revalidate: 60 }) as CollectionReader;
+
+// The sermon and article archives are large (over a thousand documents) and
+// mostly historical, so they refresh every 15 minutes to keep Firestore reads low.
+const getArchive = unstable_cache(readCollection, ["firestore-archive"], { revalidate: 900 }) as CollectionReader;
 
 export const getOne = unstable_cache(
   async (name: string, id: string): Promise<Record<string, unknown> | null> => {
@@ -119,12 +123,12 @@ export type GalleryAlbum = {
 };
 
 export async function getSermons() {
-  return byDate(await getAll<Sermon>("sermons"), "date", "desc");
+  return byDate(await getArchive<Sermon>("sermons"), "date", "desc");
 }
 
 // Summaries only (no body). The full text comes from getArticle.
 export async function getArticles() {
-  return byDate(await getAll<Article>("articles", ["body"]), "date", "desc");
+  return byDate(await getArchive<Article>("articles", ["body"]), "date", "desc");
 }
 
 export async function getEvents() {
