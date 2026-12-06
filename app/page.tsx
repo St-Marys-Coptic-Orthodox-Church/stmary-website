@@ -1,85 +1,80 @@
-import Link from "next/link";
 import Image from "next/image";
+import Link from "next/link";
+import CopticCross from "@/components/CopticCross";
 import SectionHeader from "@/components/SectionHeader";
+import { getArticles, getGalleryAlbums, getServices, getUpcomingEvents, type Service } from "@/lib/content";
+import { eventParts, formatDate, textDirection } from "@/lib/format";
 import { getSiteSettings, type SiteSettings } from "@/lib/settings";
-import { getStMaryVideos, getArchangelVideos, type YTVideo } from "@/lib/youtube";
+import { getArchangelVideos, getStMaryVideos, type YTVideo } from "@/lib/youtube";
 
-function Hero() {
+function Hero({ sunday, address }: { sunday?: Service; address?: string | null }) {
   return (
-    <section className="relative bg-[var(--primary)] text-white overflow-hidden min-h-[480px] flex items-center">
-      {/* Background pattern */}
-      <div className="absolute inset-0 opacity-10">
-        <div
-          className="absolute inset-0"
-          style={{
-            backgroundImage: `repeating-linear-gradient(
-              45deg,
-              transparent,
-              transparent 20px,
-              rgba(255,255,255,0.05) 20px,
-              rgba(255,255,255,0.05) 40px
-            )`,
-          }}
-        />
-      </div>
-
-      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-20 text-center w-full">
-        <div className="inline-block text-[var(--gold)] text-5xl mb-6">✝</div>
-        <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold leading-tight mb-4">
+    <section className="mx-auto grid max-w-6xl items-center gap-12 px-6 py-16 md:grid-cols-[1fr_minmax(0,420px)] md:py-24">
+      <div>
+        <p className="text-sm text-ink-2">Palatine, Illinois</p>
+        <h1 className="mt-4 font-display text-[40px] leading-[1.08] font-normal tracking-[-0.02em] text-ink md:text-[60px]">
           St. Mary&apos;s Coptic Orthodox Church
         </h1>
-        <p className="text-[var(--gold-light)] text-lg sm:text-xl mb-2 font-medium">
-          Chicago, Illinois
+        <p className="mt-6 max-w-[34rem] text-lg leading-8 text-ink-2">
+          {sunday
+            ? `${sunday.name} every Sunday at ${sunday.startTime}.`
+            : "Divine Liturgy every Sunday."}{" "}
+          {address ? `${address}.` : null}
         </p>
-        <p className="text-white/70 text-base sm:text-lg max-w-2xl mx-auto mb-10">
-          A community of faith rooted in the ancient Coptic Orthodox tradition, serving
-          Chicago since 1968.
-        </p>
-        <div className="flex flex-col sm:flex-row gap-3 justify-center">
+        <div className="mt-8 flex flex-wrap gap-3">
           <Link
-            href="/about-us"
-            className="bg-[var(--gold)] hover:bg-[var(--gold-light)] text-white font-semibold px-8 py-3 rounded transition-colors"
+            href="#schedule"
+            className="flex h-12 items-center rounded-lg bg-accent px-5 text-[15px] font-medium text-white transition-colors hover:bg-accent-hover"
           >
-            Learn About Us
+            Service times
           </Link>
           <Link
-            href="/#live"
-            className="border border-white/40 hover:border-white text-white font-semibold px-8 py-3 rounded transition-colors"
+            href="#live"
+            className="flex h-12 items-center rounded-lg border border-hairline bg-card px-5 text-[15px] font-medium text-ink transition-colors hover:bg-raised"
           >
-            Watch Live
+            Watch live
           </Link>
         </div>
       </div>
+
+      {/* The one rich moment: the icon of St. Mary, framed like a church window. */}
+      <figure className="mx-auto w-full max-w-[420px]">
+        <div className="overflow-hidden rounded-t-full border border-gold/40 bg-raised p-2 shadow-[0_8px_24px_rgba(31,27,22,0.08)]">
+          <Image
+            src="/images/st-mary-icon.webp"
+            alt="Icon of St. Mary holding the Christ child"
+            width={900}
+            height={900}
+            priority
+            sizes="(max-width: 768px) 100vw, 420px"
+            className="aspect-[4/5] w-full rounded-t-full object-cover"
+          />
+        </div>
+      </figure>
     </section>
   );
 }
 
-function ServiceTimes() {
-  const services = [
-    { day: "Sunday", time: "7:00 AM & 9:00 AM", label: "Divine Liturgy" },
-    { day: "Friday", time: "7:00 PM", label: "Vespers & Praises" },
-    { day: "Wednesday", time: "7:00 PM", label: "Bible Study" },
-  ];
-
+function Schedule({ services }: { services: Service[] }) {
+  if (services.length === 0) return null;
   return (
-    <section className="bg-[var(--muted)] border-b border-[var(--border)]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+    <section id="schedule" className="scroll-mt-20 border-y border-hairline bg-card">
+      <div className="mx-auto max-w-6xl px-6 py-16">
+        <SectionHeader title="Weekly services" subtitle="Times can change around feasts and fasts" link={{ href: "/events", label: "Events" }} />
+        <dl className="grid gap-x-12 sm:grid-cols-2">
           {services.map((s) => (
-            <div key={s.day} className="bg-white rounded-lg p-4 flex items-center gap-4 shadow-sm border border-[var(--border)]">
-              <div className="w-10 h-10 rounded-full bg-[var(--primary)] flex items-center justify-center flex-shrink-0">
-                <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-              </div>
-              <div>
-                <p className="font-semibold text-[var(--primary)] text-sm">{s.day}</p>
-                <p className="text-gray-600 text-xs">{s.label}</p>
-                <p className="text-gray-900 text-sm font-medium">{s.time}</p>
-              </div>
+            <div key={`${s.day}-${s.startTime}-${s.name}`} className="grid grid-cols-[112px_1fr] gap-4 border-b border-hairline py-4">
+              <dt className="text-[15px] font-medium text-ink">{s.day}</dt>
+              <dd>
+                <p className="text-[15px] text-ink">{s.name}</p>
+                <p className="text-sm text-ink-2 tabular-nums">
+                  {s.startTime}
+                  {s.endTime ? ` – ${s.endTime}` : ""}
+                </p>
+              </dd>
             </div>
           ))}
-        </div>
+        </dl>
       </div>
     </section>
   );
@@ -87,293 +82,208 @@ function ServiceTimes() {
 
 function LiveStreaming({ settings }: { settings: SiteSettings }) {
   const streams = [
-    { name: "St. Mary's Church", location: "Palatine, IL", url: settings.stMaryStreamUrl },
-    { name: "Archangel Michael's Church", location: "Sister Parish", url: settings.archangelStreamUrl },
-  ];
+    { name: "St. Mary's Church", place: "Palatine, IL", url: settings.stMaryStreamUrl },
+    { name: "Archangel Michael's Church", place: "Our sister parish", url: settings.archangelStreamUrl },
+  ].filter((s) => s.url);
 
   return (
-    <section id="live" className="py-16 bg-white">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6">
-        <SectionHeader title="Live Streaming" subtitle="Watch our services from anywhere in the world" centered />
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto">
-          {streams.map((church) => (
-            <div key={church.name} className="border border-[var(--border)] rounded-xl overflow-hidden shadow-sm">
-              {church.url ? (
-                <div className="aspect-video">
-                  <iframe src={church.url} className="w-full h-full" frameBorder="0" allowFullScreen title={`${church.name} Live Stream`} />
-                </div>
-              ) : (
-                <div className="bg-[var(--muted)] aspect-video flex items-center justify-center">
-                  <div className="text-center">
-                    <div className="w-16 h-16 rounded-full bg-[var(--primary)] flex items-center justify-center mx-auto mb-3">
-                      <svg className="w-8 h-8 text-white" fill="currentColor" viewBox="0 0 24 24">
-                        <path d="M8 5v14l11-7z" />
-                      </svg>
-                    </div>
-                    <p className="text-gray-500 text-sm">Live stream unavailable</p>
-                  </div>
-                </div>
-              )}
-              <div className="p-4">
-                <h3 className="font-semibold text-gray-900">{church.name}</h3>
-                <p className="text-gray-500 text-sm">{church.location}</p>
-              </div>
+    <section id="live" className="mx-auto max-w-6xl scroll-mt-20 px-6 py-16">
+      <SectionHeader title="Live streaming" subtitle="Services stream here while they are happening." />
+      <div className="grid gap-6 md:grid-cols-2">
+        {streams.map((s) => (
+          <div key={s.name}>
+            <div className="aspect-video overflow-hidden rounded-xl border border-hairline bg-ink">
+              <iframe src={s.url!} className="h-full w-full" allowFullScreen title={`${s.name} live stream`} loading="lazy" />
             </div>
-          ))}
-        </div>
+            <p className="mt-3 text-[15px] text-ink">{s.name}</p>
+            <p className="text-sm text-ink-2">{s.place}</p>
+          </div>
+        ))}
       </div>
     </section>
   );
 }
 
 function VideoCard({ video }: { video: YTVideo }) {
-  const date = new Date(video.published).toLocaleDateString("en-US", {
-    month: "short", day: "numeric", year: "numeric",
-  });
   return (
-    <a
-      href={video.url}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="bg-white rounded-xl shadow-sm border border-[var(--border)] overflow-hidden hover:shadow-md transition-shadow group block"
-    >
-      <div className="relative aspect-video bg-[var(--muted)] overflow-hidden">
-        <Image
-          src={video.thumbnail}
-          alt={video.title}
-          fill
-          className="object-cover group-hover:scale-105 transition-transform duration-300"
-          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-        />
-        <div className="absolute inset-0 bg-black/20 group-hover:bg-black/30 transition-colors flex items-center justify-center">
-          <div className="w-12 h-12 rounded-full bg-red-600 flex items-center justify-center shadow-lg">
-            <svg className="w-5 h-5 text-white ml-0.5" fill="currentColor" viewBox="0 0 24 24">
-              <path d="M8 5v14l11-7z" />
-            </svg>
-          </div>
-        </div>
+    <a href={video.url} target="_blank" rel="noopener noreferrer" className="group block">
+      <div className="relative aspect-video overflow-hidden rounded-lg bg-raised">
+        <Image src={video.thumbnail} alt="" fill className="object-cover" sizes="(max-width: 640px) 100vw, 25vw" />
       </div>
-      <div className="p-3">
-        <p className="text-gray-400 text-xs mb-1">{date}</p>
-        <h3 className="font-semibold text-gray-900 text-sm line-clamp-2 leading-snug">{video.title}</h3>
-      </div>
+      <p className="mt-2 text-xs text-ink-3 tabular-nums">{formatDate(video.published, "short")}</p>
+      <h3 className="mt-1 line-clamp-2 text-sm leading-snug text-ink transition-colors group-hover:text-accent" {...textDirection(video.title)}>
+        {video.title}
+      </h3>
     </a>
   );
 }
 
-function SermonColumn({
-  title,
-  channelLabel,
-  channelUrl,
-  videos,
-}: {
-  title: string;
-  channelLabel: string;
-  channelUrl: string;
-  videos: YTVideo[];
-}) {
-  return (
-    <div>
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="font-bold text-[var(--primary)] text-lg">{title}</h3>
-        <a
-          href={channelUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-xs font-medium text-gray-500 hover:text-[var(--primary)] transition-colors"
-        >
-          {channelLabel} →
-        </a>
-      </div>
-      {videos.length === 0 ? (
-        <p className="text-gray-400 text-sm italic">No videos available.</p>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {videos.map((v) => <VideoCard key={v.id} video={v} />)}
-        </div>
-      )}
-    </div>
-  );
-}
-
 async function LatestSermons({ settings }: { settings: SiteSettings }) {
-  const [stMaryVideos, archangelVideos] = await Promise.all([
+  const playlist = settings.archangelPlaylistId ?? "PL6Oyeq05X3Gtl683LtobWnvsN-wUhJqDy";
+  const [stMary, archangel] = await Promise.all([
     getStMaryVideos(settings.stMaryChannelId ?? "UCAPe8CTmWjrNq89B13tCLiQ", 4),
-    getArchangelVideos(settings.archangelPlaylistId ?? "PL6Oyeq05X3Gtl683LtobWnvsN-wUhJqDy", 4),
+    getArchangelVideos(playlist, 4),
   ]);
+  const columns = [
+    { title: "St. Mary's Church", href: "https://www.youtube.com/@StMaryChicago/videos", label: "YouTube channel", videos: stMary },
+    { title: "Archangel Michael's Church", href: `https://www.youtube.com/playlist?list=${playlist}`, label: "YouTube playlist", videos: archangel },
+  ].filter((c) => c.videos.length > 0);
+  if (columns.length === 0) return null;
 
   return (
-    <section className="py-16 bg-[var(--muted)]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6">
-        <div className="flex items-end justify-between mb-8">
-          <SectionHeader title="Latest Sermons" />
-        </div>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
-          <SermonColumn
-            title="St. Mary's Church"
-            channelLabel="View channel"
-            channelUrl="https://www.youtube.com/@StMaryChicago/videos"
-            videos={stMaryVideos}
-          />
-          <SermonColumn
-            title="Archangel Michael's Church"
-            channelLabel="View playlist"
-            channelUrl={`https://www.youtube.com/playlist?list=${settings.archangelPlaylistId ?? "PL6Oyeq05X3Gtl683LtobWnvsN-wUhJqDy"}`}
-            videos={archangelVideos}
-          />
-        </div>
+    <section className="mx-auto max-w-6xl px-6 py-16">
+      <SectionHeader title="Recent sermons" link={{ href: "/sermons", label: "Sermon archive" }} />
+      <div className="grid gap-12 lg:grid-cols-2">
+        {columns.map((c) => (
+          <div key={c.title}>
+            <div className="mb-4 flex items-baseline justify-between">
+              <h3 className="text-[15px] font-medium text-ink">{c.title}</h3>
+              <a href={c.href} target="_blank" rel="noopener noreferrer" className="text-sm text-ink-2 transition-colors hover:text-ink">
+                {c.label}
+              </a>
+            </div>
+            <div className="grid gap-6 sm:grid-cols-2">
+              {c.videos.map((v) => (
+                <VideoCard key={v.id} video={v} />
+              ))}
+            </div>
+          </div>
+        ))}
       </div>
     </section>
   );
 }
 
-function LatestArticles() {
-  const placeholders = [
-    { title: "The Significance of Holy Week", author: "Fr. Yohanna Meshreki", date: "April 15, 2026", excerpt: "Holy Week is the most sacred period in the Coptic liturgical calendar, commemorating the Passion of our Lord..." },
-    { title: "Understanding the Coptic Cross", author: "Fr. David Hanna", date: "March 28, 2026", excerpt: "The Coptic cross is one of the oldest Christian symbols and carries profound theological meaning..." },
-    { title: "فضيلة الصوم", author: "Fr. Yohanna Meshreki", date: "March 10, 2026", excerpt: "يُعدّ الصوم في الكنيسة القبطية الأرثوذكسية من أعظم الفضائل الروحية..." },
+async function LatestArticles() {
+  const articles = (await getArticles()).slice(0, 3);
+  if (articles.length === 0) return null;
+  return (
+    <section className="mx-auto max-w-6xl px-6 py-16">
+      <SectionHeader title="Weekly articles" link={{ href: "/articles", label: "All articles" }} />
+      <div className="grid gap-8 md:grid-cols-3">
+        {articles.map((a) => (
+          <Link key={a.id} href={`/articles/${a.id}`} className="group block">
+            {a.coverImage && (
+              <div className="relative mb-4 aspect-[3/2] overflow-hidden rounded-xl bg-raised">
+                <Image src={a.coverImage} alt="" fill className="object-cover" sizes="(max-width: 768px) 100vw, 33vw" />
+              </div>
+            )}
+            <p className="text-xs text-ink-3">
+              {formatDate(a.date)}
+              {a.author ? ` · ${a.author}` : ""}
+            </p>
+            <h3 className="mt-2 font-display text-xl leading-snug text-ink transition-colors group-hover:text-accent" {...textDirection(a.title)}>
+              {a.title}
+            </h3>
+            {a.excerpt && (
+              <p className="mt-2 line-clamp-3 text-sm leading-6 text-ink-2" {...textDirection(a.excerpt)}>
+                {a.excerpt}
+              </p>
+            )}
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+async function UpcomingEvents() {
+  const events = await getUpcomingEvents(4);
+  return (
+    <section className="mx-auto max-w-6xl px-6 py-16">
+      <SectionHeader title="Upcoming events" link={{ href: "/events", label: "All events" }} />
+      {events.length === 0 ? (
+        <p className="text-[15px] text-ink-2">No upcoming events are listed right now.</p>
+      ) : (
+        <ul className="grid gap-x-12 sm:grid-cols-2">
+          {events.map((e) => {
+            const when = eventParts(e.startDate);
+            return (
+              <li key={e.id} className="flex gap-4 border-b border-hairline py-4">
+                <div className="flex w-14 shrink-0 flex-col items-center rounded-lg border border-hairline bg-card py-2 text-ink">
+                  <CopticCross className="size-3 text-accent" />
+                  <span className="mt-1 text-xs text-ink-2">{when.month}</span>
+                  <span className="text-lg leading-none font-medium tabular-nums">{when.day}</span>
+                </div>
+                <div>
+                  <p className="text-[15px] text-ink" {...textDirection(e.title)}>{e.title}</p>
+                  <p className="text-sm text-ink-2">
+                    {e.isRecurring && e.recurringPattern ? e.recurringPattern : `${when.weekday}, ${when.time}`}
+                    {e.location ? ` · ${e.location}` : ""}
+                  </p>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+async function GalleryPreview() {
+  const albums = (await getGalleryAlbums()).filter((a) => a.coverImage).slice(0, 4);
+  if (albums.length === 0) return null;
+  return (
+    <section className="mx-auto max-w-6xl px-6 py-16">
+      <SectionHeader title="Gallery" link={{ href: "/gallery", label: "All albums" }} />
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+        {albums.map((a) => (
+          <Link key={a.id} href="/gallery" className="group block">
+            <div className="relative aspect-square overflow-hidden rounded-xl bg-raised">
+              <Image src={a.coverImage!} alt="" fill className="object-cover" sizes="(max-width: 768px) 50vw, 25vw" />
+            </div>
+            <p className="mt-2 text-sm text-ink" {...textDirection(a.title)}>{a.title}</p>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Visit() {
+  const links = [
+    { href: "/about-us#church-etiquette", label: "Attending church etiquette" },
+    { href: "/about-us#dress-code", label: "Dress code" },
+    { href: "/contact", label: "Directions and contact" },
   ];
-
   return (
-    <section className="py-16 bg-white">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6">
-        <div className="flex items-end justify-between mb-8">
-          <SectionHeader title="Latest Articles" />
-          <Link href="/articles" className="text-[var(--primary)] hover:text-[var(--primary-dark)] text-sm font-medium">
-            View all →
-          </Link>
+    <section className="mx-auto max-w-6xl px-6 py-16">
+      <div className="grid gap-8 rounded-2xl border border-hairline bg-card p-8 md:grid-cols-[1fr_auto] md:items-center md:p-12">
+        <div>
+          <h2 className="font-display text-[28px] leading-tight text-ink">New to St. Mary&apos;s?</h2>
+          <p className="mt-2 max-w-xl text-[15px] leading-7 text-ink-2">
+            Here is what to expect at a Coptic Orthodox liturgy, how to prepare for communion, and how to find us.
+          </p>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {placeholders.map((article) => (
-            <article key={article.title} className="border border-[var(--border)] rounded-xl overflow-hidden hover:shadow-md transition-shadow">
-              <div className="bg-[var(--muted)] h-40 flex items-center justify-center">
-                <svg className="w-10 h-10 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                </svg>
-              </div>
-              <div className="p-5">
-                <p className="text-gray-400 text-xs mb-2">{article.date} · {article.author}</p>
-                <h3 className="font-semibold text-gray-900 mb-2 line-clamp-2">{article.title}</h3>
-                <p className="text-gray-500 text-sm line-clamp-3">{article.excerpt}</p>
-                <Link href="/articles" className="inline-block mt-3 text-[var(--primary)] text-sm font-medium hover:underline">
-                  Read more →
-                </Link>
-              </div>
-            </article>
+        <ul className="space-y-2">
+          {links.map((l) => (
+            <li key={l.href}>
+              <Link href={l.href} className="text-[15px] font-medium text-accent transition-colors hover:text-accent-hover">
+                {l.label}
+              </Link>
+            </li>
           ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function UpcomingEvents() {
-  const events = [
-    { title: "Divine Liturgy – Feast of St. Mark", date: "Apr 30", time: "7:00 AM", location: "Main Church" },
-    { title: "Youth Group Meeting", date: "May 3", time: "6:00 PM", location: "Parish Hall" },
-    { title: "Coptic Language Class", date: "May 10", time: "5:00 PM", location: "Classroom B" },
-    { title: "Annual Church Picnic", date: "May 24", time: "12:00 PM", location: "Caldwell Woods" },
-  ];
-
-  return (
-    <section className="py-16 bg-[var(--muted)]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6">
-        <div className="flex items-end justify-between mb-8">
-          <SectionHeader title="Upcoming Events" />
-          <Link href="/events" className="text-[var(--primary)] hover:text-[var(--primary-dark)] text-sm font-medium">
-            Full calendar →
-          </Link>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {events.map((event) => (
-            <div key={event.title} className="bg-white border border-[var(--border)] rounded-xl p-4 flex items-start gap-4 hover:shadow-sm transition-shadow">
-              <div className="w-14 h-14 bg-[var(--primary)] rounded-lg flex flex-col items-center justify-center flex-shrink-0 text-white">
-                <span className="text-xs font-medium uppercase leading-none">{event.date.split(" ")[0]}</span>
-                <span className="text-xl font-bold leading-none">{event.date.split(" ")[1]}</span>
-              </div>
-              <div>
-                <h3 className="font-semibold text-gray-900 text-sm">{event.title}</h3>
-                <p className="text-gray-500 text-xs mt-1">{event.time} · {event.location}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function GalleryPreview() {
-  return (
-    <section className="py-16 bg-white">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6">
-        <div className="flex items-end justify-between mb-8">
-          <SectionHeader title="Gallery" subtitle="Moments from our community" />
-          <Link href="/gallery" className="text-[var(--primary)] hover:text-[var(--primary-dark)] text-sm font-medium">
-            View all →
-          </Link>
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-          {Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} className="aspect-square bg-[var(--muted)] border border-[var(--border)] rounded-lg flex items-center justify-center hover:opacity-90 transition-opacity cursor-pointer">
-              <svg className="w-8 h-8 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-              </svg>
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function NewMemberSignup() {
-  return (
-    <section className="py-16 bg-[var(--primary)]">
-      <div className="max-w-2xl mx-auto px-4 sm:px-6 text-center">
-        <h2 className="text-2xl sm:text-3xl font-bold text-white mb-2">New to St. Mary&apos;s?</h2>
-        <p className="text-white/70 mb-8">Register with our church community and stay connected.</p>
-        <div className="bg-white rounded-xl p-6 text-left shadow-xl">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">First Name</label>
-              <input type="text" className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" placeholder="John" />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Last Name</label>
-              <input type="text" className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" placeholder="Doe" />
-            </div>
-          </div>
-          <div className="mb-4">
-            <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
-            <input type="email" className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" placeholder="john@example.com" />
-          </div>
-          <div className="mb-6">
-            <label className="block text-sm font-medium text-gray-700 mb-1">Phone</label>
-            <input type="tel" className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" placeholder="(773) 555-0000" />
-          </div>
-          <button className="w-full bg-[var(--primary)] hover:bg-[var(--primary-dark)] text-white font-semibold py-2.5 rounded-lg transition-colors">
-            Register
-          </button>
-        </div>
+        </ul>
       </div>
     </section>
   );
 }
 
 export default async function HomePage() {
-  const settings = await getSiteSettings();
+  const [settings, services] = await Promise.all([getSiteSettings(), getServices()]);
+  const sunday = services.find((s) => s.day === "Sunday");
 
   return (
     <>
-      <Hero />
-      <ServiceTimes />
+      <Hero sunday={sunday} address={settings.address} />
+      <Schedule services={services} />
       <LiveStreaming settings={settings} />
       <LatestSermons settings={settings} />
       <LatestArticles />
       <UpcomingEvents />
       <GalleryPreview />
-      <NewMemberSignup />
+      <Visit />
     </>
   );
 }

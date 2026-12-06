@@ -46,6 +46,14 @@ rules_version = '2';
 //   - coverImage: string URL (optional, <=2000)
 //   - excerpt: string (optional, <=1000)
 //   - body: string, markdown (optional, <=200000)
+//   - pdfUrl: string URL (optional, <=2000) - the article as a PDF
+//
+// Collection: services     (ID: auto) - the regular weekly schedule
+//   - name: string (required, 1-200), e.g. "Arabic Liturgy"
+//   - day: 'Sunday' ... 'Saturday' (required)
+//   - startTime: string (required, <=20), e.g. "8:30 AM"
+//   - endTime: string (optional, <=20)
+//   - order: number (optional, 0-10000)
 //
 // Collection: staff        (ID: auto)
 //   - name: string (required, 1-200)
@@ -212,7 +220,7 @@ service cloud.firestore {
 
     function isValidArticle(d) {
       return hasOnlyAllowedFields(d, ['title', 'date', 'author', 'language',
-                                      'coverImage', 'excerpt', 'body'])
+                                      'coverImage', 'excerpt', 'body', 'pdfUrl'])
         && hasRequiredFields(d, ['title', 'date'])
         && reqStr(d, 'title', 200)
         && reqTimestamp(d, 'date')
@@ -220,7 +228,18 @@ service cloud.firestore {
         && optEnum(d, 'language', ['English', 'Arabic'])
         && optUrl(d, 'coverImage')
         && optStr(d, 'excerpt', 1000)
-        && optStr(d, 'body', 200000);
+        && optStr(d, 'body', 200000)
+        && optUrl(d, 'pdfUrl');
+    }
+
+    function isValidService(d) {
+      return hasOnlyAllowedFields(d, ['name', 'day', 'startTime', 'endTime', 'order'])
+        && hasRequiredFields(d, ['name', 'day', 'startTime'])
+        && reqStr(d, 'name', 200)
+        && d.day in ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+        && reqStr(d, 'startTime', 20)
+        && optStr(d, 'endTime', 20)
+        && optNumberInRange(d, 'order', 0, 10000);
     }
 
     function isValidStaff(d) {
@@ -315,6 +334,12 @@ service cloud.firestore {
     match /articles/{id} {
       allow read: if true;
       allow create, update: if isAdmin() && isValidArticle(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /services/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidService(request.resource.data);
       allow delete: if isAdmin();
     }
 

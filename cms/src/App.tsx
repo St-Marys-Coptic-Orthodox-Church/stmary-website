@@ -37,6 +37,7 @@ import {
     galleryCollection,
     pagesCollection,
     sermonsCollection,
+    servicesCollection,
     settingsCollection,
     staffCollection
 } from "./collections/content";
@@ -105,6 +106,7 @@ function App() {
         staffCollection,
         galleryCollection,
         pagesCollection,
+        servicesCollection,
         settingsCollection,
         adminsCollection
     ], []);
