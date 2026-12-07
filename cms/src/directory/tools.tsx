@@ -5,6 +5,7 @@ import { canSeePastoral } from "../roles";
 import { HealthView } from "./tools/HealthView";
 import { IntakeView } from "./tools/IntakeView";
 import { MapView } from "./tools/MapView";
+import { SublistsView } from "./tools/SublistsView";
 
 const GROUP = "Directory";
 
@@ -37,6 +38,13 @@ export function toolViews(role: Role): CMSView[] {
         icon: "move_to_inbox",
         group: GROUP,
         view: <IntakeView/>
+    }, {
+        path: "directory/sublists",
+        name: "Sublists",
+        description: "Saved groups, members and printable rosters",
+        icon: "checklist",
+        group: GROUP,
+        view: <SublistsView/>
     });
     return views;
 }
