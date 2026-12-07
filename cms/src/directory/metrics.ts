@@ -53,8 +53,11 @@ export function addDays(day: Day, n: number): Day {
     return dayOf(d);
 }
 
-/** A person counts as living unless their status is reposed. */
-export const isLiving = (p: Person) => p.status !== "reposed";
+/**
+ * A person counts as a current member unless they have reposed or moved away,
+ * as in the old directory app. Used for counts, lists and birthdays.
+ */
+export const isLiving = (p: Person) => p.status !== "reposed" && p.status !== "moved";
 
 export const activeFamilies = (families: Family[]) => families.filter(f => !f.household.archived);
 

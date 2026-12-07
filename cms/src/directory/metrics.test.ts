@@ -52,8 +52,13 @@ describe("living people and families", () => {
         family("c", [person("c1")], { household: { archived: true } })
     ];
 
-    it("counts everyone except the reposed, in families that aren't archived", () => {
-        expect(livingPeople(families).map(r => r.person.id)).toEqual(["a1", "a3"]);
+    it("counts everyone except the reposed and those who moved away, in families that aren't archived", () => {
+        expect(livingPeople(families).map(r => r.person.id)).toEqual(["a1"]);
+    });
+
+    it("leaves people who moved away out of birthdays too", () => {
+        const moved = [family("m", [person("m1", { status: "moved", dob: "1990-12-10" })])];
+        expect(upcomingBirthdays(moved, TODAY)).toEqual([]);
     });
 
     it("counts only active families with a living member", () => {
