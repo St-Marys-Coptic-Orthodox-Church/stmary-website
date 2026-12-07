@@ -1,23 +1,25 @@
 import { buildCollection } from "@firecms/core";
 import { ColorField } from "../fields/ColorField";
-import { publishCallbacks } from "../publish";
+import { draftCallbacks, draftPermissions, previewAction, publishAction } from "../drafts";
 import { imageProperty } from "./shared";
 
-// One document each, with the ID "site". Every field is optional: blank means
-// the website uses its default (given in each description). Saves go live
-// right away, and there is no undo, so note a value before changing it.
+// Two documents each: "draft" (edited here, previewable) and "site" (live,
+// changed only by Publish). Every field is optional: blank means the website
+// uses its default (given in each description).
 
 export const themeCollection = buildCollection({
     id: "theme",
     path: "theme",
     name: "Theme",
     singularName: "Theme",
-    description: "Colors, fonts and text size for the whole website. Changes go live as soon as you save.",
+    description: "Colors, fonts and text size for the whole website. Edit the Draft, use Preview to check it on the website, then Publish. The Live entry is read-only.",
     icon: "Palette",
     group: "Site",
-    customId: { site: "Site theme" },
-    permissions: { read: true, edit: true, create: true, delete: false },
-    callbacks: publishCallbacks,
+    // Edit "draft", then Preview and Publish. "site" (live) is read-only here.
+    customId: { draft: "Draft (edit this one)" },
+    permissions: draftPermissions,
+    callbacks: draftCallbacks,
+    entityActions: [previewAction, publishAction],
     properties: {
         accentColor: {
             name: "Accent color",
@@ -74,12 +76,14 @@ export const siteTextCollection = buildCollection({
     path: "siteText",
     name: "Site Text",
     singularName: "Site Text",
-    description: "Wording on the homepage and page headers. Blank fields use the default. Changes go live as soon as you save.",
+    description: "Wording on the homepage and page headers. Blank fields use the default. Edit the Draft, use Preview to check it, then Publish. The Live entry is read-only.",
     icon: "TextFields",
     group: "Site",
-    customId: { site: "Site text" },
-    permissions: { read: true, edit: true, create: true, delete: false },
-    callbacks: publishCallbacks,
+    // Edit "draft", then Preview and Publish. "site" (live) is read-only here.
+    customId: { draft: "Draft (edit this one)" },
+    permissions: draftPermissions,
+    callbacks: draftCallbacks,
+    entityActions: [previewAction, publishAction],
     properties: {
         heroLocation: text("Homepage: line above the title", "Palatine, Illinois", 200),
         heroTitle: text("Homepage: title", "St. Mary's Coptic Orthodox Church", 200),

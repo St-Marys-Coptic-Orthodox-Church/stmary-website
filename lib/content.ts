@@ -83,6 +83,12 @@ function getAll<T>(name: string, omit: string[] = []): Promise<WithId<T>[]> {
 
 const documentReaders = new Map<string, (id: string) => Promise<Record<string, unknown> | null>>();
 
+// Uncached read, for previewing drafts (they must show the latest save).
+export async function getOneFresh<T>(name: string, id: string): Promise<T | null> {
+  const snapshot = await getDoc(doc(db(), name, id));
+  return snapshot.exists() ? (plain(snapshot.data()) as T) : null;
+}
+
 export function getOne<T>(name: string, id: string): Promise<T | null> {
   let reader = documentReaders.get(name);
   if (!reader) {

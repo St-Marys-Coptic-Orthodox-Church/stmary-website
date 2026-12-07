@@ -5,7 +5,7 @@ import type { EntityCallbacks, FireCMSContext } from "@firecms/core";
 // which keeps working whatever custom domain (www.stmaryofchicago.org) is in front.
 export const SITE_URL = "https://stmary-website--stmary-website.us-east4.hosted.app";
 
-async function refreshSite(collection: string, context: FireCMSContext) {
+export async function refreshSite(collection: string, context: FireCMSContext) {
     try {
         const token = await context.authController.getAuthToken();
         const res = await fetch(`${SITE_URL}/api/revalidate`, {
