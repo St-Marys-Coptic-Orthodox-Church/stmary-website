@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:rules": "firebase emulators:exec --only firestore --project demo-stmary-rules 'node --test tests/rules/'"
+    "test:rules": "firebase emulators:exec --only firestore --project demo-stmary-rules 'node --test tests/rules/'",
+    "test:import": "firebase emulators:exec --only firestore --project demo-stmary-import 'node --test tests/directory/'"
   },
   "dependencies": {
     "firebase": "^12.19.0",
