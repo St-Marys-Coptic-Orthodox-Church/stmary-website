@@ -41,7 +41,7 @@ export function SublistsView() {
                         <thead><tr className="text-left"><th className="p-1">Name</th><th className="p-1">Type</th><th className="p-1">Members</th></tr></thead>
                         <tbody>{active.map(s => <tr key={s.id} className="border-t border-surface-200 dark:border-surface-700 cursor-pointer hover:bg-surface-100 dark:hover:bg-surface-800"
                                                     onClick={() => { setOpen(s.id); setBuilder(null); }}>
-                            <td className={"p-1 " + tap}><button className="font-semibold text-left">{s.name}</button></td>
+                            <td className="p-1 pointer-coarse:py-3"><button className="font-semibold text-left">{s.name}</button></td>
                             <td className="p-1">{s.type === "auto" ? "Auto-updating" : "Static"}</td>
                             <td className="p-1">{s.type === "auto" && usesTier(s.filter) && !tiers ? "…" : members(s, ctx).length}</td>
                         </tr>)}</tbody>

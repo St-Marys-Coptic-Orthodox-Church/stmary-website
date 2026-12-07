@@ -173,9 +173,9 @@ export function VisitsView() {
 
     return <Page title="Pastoral visits"
                  subtitle={PRIVACY_NOTE}
-                 action={<Button onClick={() => setLogFor("")} disabled={!families}>Log a visit</Button>}>
+                 action={<Button className={tap} onClick={() => setLogFor("")} disabled={!families}>Log a visit</Button>}>
         <Tabs value={tab} onValueChange={v => setParams(v === "follow" ? {} : { tab: v }, { replace: true })}>
-            {TABS.map(([key, label]) => <Tab key={key} value={key}>{label}</Tab>)}
+            {TABS.map(([key, label]) => <Tab key={key} value={key} className={tap}>{label}</Tab>)}
         </Tabs>
         <LoadState loading={loading && !lists} error={error} onRetry={reload}/>
 

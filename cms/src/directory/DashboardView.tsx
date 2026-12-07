@@ -35,6 +35,7 @@ import {
     TierChip,
     useViewUrl
 } from "./pastoralUi";
+import { tap } from "./tools/ui";
 
 export const DASHBOARD_PATH = "directory-dashboard";
 export const VISITS_PATH = "directory-visits";
@@ -82,7 +83,7 @@ export function DashboardView() {
 
     return <Page title="Dashboard"
                  subtitle={`Totals count living members only. ${PRIVACY_NOTE}`}
-                 action={<Button variant="outlined" onClick={reload} disabled={loading}>Refresh</Button>}>
+                 action={<Button variant="outlined" className={tap} onClick={reload} disabled={loading}>Refresh</Button>}>
         <LoadState loading={loading && !data} error={error} onRetry={reload}/>
         {data && <>
             <div className="flex flex-wrap gap-10">

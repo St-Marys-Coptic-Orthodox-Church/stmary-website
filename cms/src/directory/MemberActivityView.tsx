@@ -150,10 +150,10 @@ export function MemberActivityView() {
 
     return <Page title="Member activity"
                  subtitle="Website sign-ins: decisions waiting in families with no account holder, and recent links. Clergy and admins only."
-                 action={<Button variant="text" onClick={() => void load()} disabled={loading}>Refresh</Button>}>
+                 action={<Button variant="text" className={tap} onClick={() => void load()} disabled={loading}>Refresh</Button>}>
         <Tabs value={tab} onValueChange={v => setParams(v === "decide" ? {} : { tab: v }, { replace: true })}>
-            <Tab value="decide">{`Needs a decision${waiting ? ` (${waiting})` : ""}`}</Tab>
-            <Tab value="recent">Recent links</Tab>
+            <Tab value="decide" className={tap}>{`Needs a decision${waiting ? ` (${waiting})` : ""}`}</Tab>
+            <Tab value="recent" className={tap}>Recent links</Tab>
         </Tabs>
 
         {loadError && <Alert color="error" action={<Button size="small" variant="text" onClick={() => void load()}>Try again</Button>}>
