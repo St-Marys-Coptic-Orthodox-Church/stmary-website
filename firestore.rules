@@ -96,8 +96,59 @@ rules_version = '2';
 //   - name: string (optional, <=200)
 //   - note: string (optional, <=500)
 //   - addedAt: timestamp (optional, set by the CMS on create)
-//   Who can edit the site. Private: a signed-in user can read only their own
-//   doc (the CMS checks it at sign-in); admins can read and manage all of them.
+//   - role: 'admin' | 'clergy' | 'servant' (optional; missing means 'admin',
+//     so the admins listed before roles existed keep full access)
+//   Who can sign in to the CMS. Private: a signed-in user can read only their
+//   own doc (the CMS checks it at sign-in); admins can read and manage all.
+//
+//   What each role may do:
+//     admin   - everything: website content, the admin list, the directory
+//     clergy  - the whole parish directory, including engagement levels and
+//               pastoral visits; no website content, no admin list
+//     servant - families and contact details, and Data Health lists only
+//
+// ---------------------------------------------------------------
+// Parish directory. Private: never readable without a role. Moved here from
+// the separate st-mary-directory project.
+// ---------------------------------------------------------------
+//
+// Collection: households   (ID: kept from the old app) - one family
+//   - street, city, state, zip: strings (optional)
+//   - lat, lng: numbers or null; geoPrecision: string (optional)
+//   - archived, unlisted: bool (optional)
+//   - people: list of maps (<=60). Each person: id, first, last, nickname,
+//     copticName, relation, sex, dob | bmonth + bday, phone, email,
+//     occupation, interests, rank, status, statusHistory, parish, ageGroup,
+//     gradeOverride, reposeDate, uid (linked member account, optional).
+//     Rules cannot loop, so items are not checked one by one.
+//   - createdAt, updatedAt: timestamp (optional); updatedBy: string (optional)
+//   Servants, clergy and admins read and edit. Engagement levels are NOT here.
+//
+// Subcollection: households/{id}/visits    (clergy and admins only)
+//   - date: string YYYY-MM-DD (required)
+//   - type: 'Home visit' | 'Communion' | 'Hospital' | 'Phone call' |
+//           'Meeting at church' | 'Other' (required)
+//   - personId: string (optional); notes: string (<=5000, optional)
+//   - followUp, done: bool (optional); followUpDate: string (optional)
+//   - loggedBy: string, the email of whoever logged it (set on create)
+//
+// Subcollection: households/{id}/pastoral  (ID: 'levels' only; clergy and admins)
+//   - people: map of person id -> {tier, tierDate, tierHistory}
+//     tier: 'Highly engaged' | 'Steady' | 'Drifting' | 'Disconnected' | ''
+//     Kept apart from the household so servants never receive it.
+//
+// Collection: directoryTasks      (clergy and admins) - shared to-dos
+//   - text (required, <=500), due, hid, done, doneAt, doneBy, by, createdAt
+// Collection: directorySublists   (clergy and admins) - saved filtered groups
+//   - name (required, <=200), type, archived, plus the saved filter fields
+// Collection: directoryIntake     (clergy and admins) - families waiting for
+//   review: household (map), people (list), status, source, receivedAt,
+//   uid (the member account that sent it, when it came from the website)
+//   Members never write here directly; the website's server does.
+// Collection: directoryOutsiders  (clergy and admins) - contacts who are not
+//   in the directory: name, phone, note, status, hid, events, source, address
+// Collection: directoryHealth     (servants, clergy, admins) - Data Health
+//   claims and dismissals: key, state, by, date
 //
 // ===============================================================
 
@@ -121,10 +172,33 @@ service cloud.firestore {
         : '';
     }
 
-    // An admin is a verified user whose email has a doc in /admins.
-    function isAdmin() {
+    // Someone on the CMS list: a verified user whose email has a doc in /admins.
+    function isListed() {
       return myEmail() != ''
         && exists(/databases/$(database)/documents/admins/$(myEmail()));
+    }
+
+    // That person's role. Docs written before roles existed have none, and
+    // count as 'admin' so nobody lost access when roles were added.
+    function myRole() {
+      return isListed()
+        ? get(/databases/$(database)/documents/admins/$(myEmail())).data.get('role', 'admin')
+        : '';
+    }
+
+    // Full access: website content, the admin list and the directory.
+    function isAdmin() {
+      return myRole() == 'admin';
+    }
+
+    // The whole directory, including engagement levels and pastoral visits.
+    function isClergy() {
+      return myRole() in ['clergy', 'admin'];
+    }
+
+    // Families and contact details, and Data Health lists.
+    function isServant() {
+      return myRole() in ['servant', 'clergy', 'admin'];
     }
 
     function hasOnlyAllowedFields(d, fields) {
@@ -347,10 +421,128 @@ service cloud.firestore {
     }
 
     function isValidAdmin(d) {
-      return hasOnlyAllowedFields(d, ['name', 'note', 'addedAt'])
+      return hasOnlyAllowedFields(d, ['name', 'note', 'addedAt', 'role'])
         && optStr(d, 'name', 200)
         && optStr(d, 'note', 500)
-        && optTimestamp(d, 'addedAt');
+        && optTimestamp(d, 'addedAt')
+        && optEnum(d, 'role', ['admin', 'clergy', 'servant']);
+    }
+
+    // ---------------- Parish directory ----------------
+
+    function optNum(d, f) {
+      return !(f in d) || d[f] == null || d[f] is number;
+    }
+
+    function optMap(d, f) {
+      return !(f in d) || d[f] == null || d[f] is map;
+    }
+
+    // A date kept as text, the way the directory stores it: YYYY-MM-DD.
+    function optDay(d, f) {
+      return !(f in d) || d[f] == null || d[f] == ''
+        || (d[f] is string && d[f].matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'));
+    }
+
+    function isValidHousehold(d) {
+      return hasOnlyAllowedFields(d, ['street', 'city', 'state', 'zip', 'lat', 'lng',
+          'geoPrecision', 'archived', 'unlisted', 'people', 'createdAt', 'updatedAt', 'updatedBy'])
+        && optStr(d, 'street', 300)
+        && optStr(d, 'city', 100)
+        && optStr(d, 'state', 50)
+        && optStr(d, 'zip', 20)
+        && optNum(d, 'lat')
+        && optNum(d, 'lng')
+        && optStr(d, 'geoPrecision', 20)
+        && optBool(d, 'archived')
+        && optBool(d, 'unlisted')
+        && optList(d, 'people', 60)
+        && optTimestamp(d, 'createdAt')
+        && optTimestamp(d, 'updatedAt')
+        && optStr(d, 'updatedBy', 200);
+    }
+
+    function isValidVisit(d) {
+      return hasOnlyAllowedFields(d, ['date', 'type', 'personId', 'notes', 'followUp',
+          'followUpDate', 'done', 'loggedBy'])
+        && 'date' in d && d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && 'type' in d && d.type in ['Home visit', 'Communion', 'Hospital', 'Phone call',
+          'Meeting at church', 'Other']
+        && optStr(d, 'personId', 100)
+        && optStr(d, 'notes', 5000)
+        && optBool(d, 'followUp')
+        && optDay(d, 'followUpDate')
+        && optBool(d, 'done')
+        && optStr(d, 'loggedBy', 200);
+    }
+
+    function isValidPastoral(d) {
+      return hasOnlyAllowedFields(d, ['people', 'updatedAt'])
+        && optMap(d, 'people')
+        && (!('people' in d) || d.people == null || d.people.size() <= 60)
+        && optTimestamp(d, 'updatedAt');
+    }
+
+    function isValidTask(d) {
+      return hasOnlyAllowedFields(d, ['text', 'due', 'hid', 'done', 'doneAt', 'doneBy', 'by', 'createdAt'])
+        && reqStr(d, 'text', 500)
+        && optDay(d, 'due')
+        && optStr(d, 'hid', 100)
+        && optBool(d, 'done')
+        && optDay(d, 'doneAt')
+        && optStr(d, 'doneBy', 200)
+        && optStr(d, 'by', 200)
+        && optDay(d, 'createdAt');
+    }
+
+    // Saved filters carry their own fields, so only the name and size are checked.
+    function isValidSublist(d) {
+      return reqStr(d, 'name', 200)
+        && optStr(d, 'type', 50)
+        && optBool(d, 'archived')
+        && d.size() <= 40;
+    }
+
+    function isValidIntake(d) {
+      return hasOnlyAllowedFields(d, ['household', 'people', 'status', 'source', 'receivedAt',
+          'jotformId', 'uid', 'resolvedAt', 'hid', 'note'])
+        && optMap(d, 'household')
+        && optList(d, 'people', 60)
+        && optEnum(d, 'status', ['pending', 'added', 'merged', 'dismissed'])
+        && optStr(d, 'source', 50)
+        && optStr(d, 'receivedAt', 40)
+        && optStr(d, 'jotformId', 50)
+        && optStr(d, 'uid', 128)
+        && optStr(d, 'resolvedAt', 40)
+        && optStr(d, 'hid', 100)
+        && optStr(d, 'note', 2000);
+    }
+
+    function isValidOutsider(d) {
+      return hasOnlyAllowedFields(d, ['name', 'phone', 'note', 'status', 'hid', 'events', 'source',
+          'street', 'city', 'state', 'zip', 'createdAt', 'resolvedAt', 'by'])
+        && reqStr(d, 'name', 200)
+        && optStr(d, 'phone', 50)
+        && optStr(d, 'note', 2000)
+        && optEnum(d, 'status', ['open', 'added', 'linked', 'dismissed'])
+        && optStr(d, 'hid', 100)
+        && optList(d, 'events', 200)
+        && optStr(d, 'source', 100)
+        && optStr(d, 'street', 300)
+        && optStr(d, 'city', 100)
+        && optStr(d, 'state', 50)
+        && optStr(d, 'zip', 20)
+        && optDay(d, 'createdAt')
+        && optDay(d, 'resolvedAt')
+        && optStr(d, 'by', 200);
+    }
+
+    function isValidHealth(d) {
+      return hasOnlyAllowedFields(d, ['key', 'state', 'by', 'date'])
+        && reqStr(d, 'key', 300)
+        && optEnum(d, 'state', ['claim', 'dismissed', 'asked'])
+        && optStr(d, 'by', 200)
+        && optDay(d, 'date');
     }
 
     // ===============================================================
@@ -438,9 +630,61 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow create, update: if isAdmin()
         && isValidAdminEmailId(email)
-        && isValidAdmin(request.resource.data);
+        && isValidAdmin(request.resource.data)
+        // An admin can't take away their own admin role (prevents lockout).
+        && (email != myEmail() || request.resource.data.get('role', 'admin') == 'admin');
       // Admins may remove others, but not themselves (prevents lockout).
       allow delete: if isAdmin() && email != myEmail();
+    }
+
+    // ---------------- Parish directory (private) ----------------
+
+    match /households/{id} {
+      allow read: if isServant();
+      allow create, update: if isServant() && isValidHousehold(request.resource.data);
+      // Families are archived, not deleted, in normal use.
+      allow delete: if isClergy();
+
+      match /visits/{visitId} {
+        allow read: if isClergy();
+        allow create: if isClergy() && isValidVisit(request.resource.data)
+          && request.resource.data.get('loggedBy', '') == myEmail();
+        allow update: if isClergy() && isValidVisit(request.resource.data)
+          && request.resource.data.get('loggedBy', '') == resource.data.get('loggedBy', '');
+        allow delete: if isClergy();
+      }
+
+      match /pastoral/{docId} {
+        allow read: if isClergy();
+        allow create, update: if isClergy() && docId == 'levels'
+          && isValidPastoral(request.resource.data);
+        allow delete: if isClergy();
+      }
+    }
+
+    match /directoryTasks/{id} {
+      allow read, delete: if isClergy();
+      allow create, update: if isClergy() && isValidTask(request.resource.data);
+    }
+
+    match /directorySublists/{id} {
+      allow read, delete: if isClergy();
+      allow create, update: if isClergy() && isValidSublist(request.resource.data);
+    }
+
+    match /directoryIntake/{id} {
+      allow read, delete: if isClergy();
+      allow create, update: if isClergy() && isValidIntake(request.resource.data);
+    }
+
+    match /directoryOutsiders/{id} {
+      allow read, delete: if isClergy();
+      allow create, update: if isClergy() && isValidOutsider(request.resource.data);
+    }
+
+    match /directoryHealth/{id} {
+      allow read, delete: if isServant();
+      allow create, update: if isServant() && isValidHealth(request.resource.data);
     }
 
     // Everything else: denied.
