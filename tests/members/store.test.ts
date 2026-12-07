@@ -140,6 +140,25 @@ describe.skipIf(!running)("member store on the emulators", () => {
       await expect(undoLink(db, event.id, "clergy@example.com")).rejects.toThrow(/already undone/);
     });
 
+    test("a link clergy made in the CMS is noted once, as an undoable notice", async () => {
+      // Approving a website sign-up in the intake queue puts the uid on the person
+      // directly, with no member link record yet.
+      const h = sampleHousehold();
+      const people = h.people.map((p, i) => (i === 0 ? { ...p, uid: father.uid } : p));
+      await db.collection(C.households).doc("hs1").set({ ...h, people, updatedBy: "clergy@example.com" });
+
+      expect(await linkOnSignIn(db, father)).toEqual({ status: "member" });
+      const [event] = await recentEvents(db);
+      expect(event).toMatchObject({ type: "linked-intake", hid: "hs1", personId: "f1", by: "clergy@example.com", undone: false });
+
+      // Later sign-ins add nothing.
+      await linkOnSignIn(db, father);
+      expect(await count(C.events)).toBe(1);
+
+      await undoLink(db, event.id, "clergy@example.com");
+      expect((await household()).people[0].uid).toBeUndefined();
+    });
+
     test("no match, or two matches, goes to onboarding without linking", async () => {
       expect(await linkOnSignIn(db, stranger)).toEqual({ status: "onboarding" });
       await db.collection(C.households).doc("hs3").set({

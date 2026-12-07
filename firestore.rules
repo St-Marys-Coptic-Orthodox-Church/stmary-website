@@ -196,7 +196,7 @@ rules_version = '2';
 //   transfer rule. A family with no owner is decided by clergy through
 //   /api/member/clergy.
 // Collection: memberEvents        (ID: auto) - notices for clergy
-//   - type: 'linked' | 'joined-invite' | 'joined-request' |
+//   - type: 'linked' | 'linked-intake' | 'joined-invite' | 'joined-request' |
 //     'joined-name-match' | 'owner-transfer' | 'owner-by-clergy', uid,
 //     email, hid, personId (null for owner-by-clergy), name, by, at,
 //     undone (bool), undoneBy, undoneAt
