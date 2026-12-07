@@ -25,9 +25,24 @@ export type Theme = {
   headingFont: (typeof HEADING_FONTS)[number];
   bodyFont: (typeof BODY_FONTS)[number];
   textSize: (typeof TEXT_SIZES)[number];
+  // Browser tab icon: an uploaded image, or the Coptic cross in the accent color.
+  tabIcon: string;
 };
 
-type StoredTheme = Partial<Record<"accentColor" | "surface" | "headingFont" | "bodyFont" | "textSize", string | null>>;
+type StoredTheme = Partial<
+  Record<"accentColor" | "surface" | "headingFont" | "bodyFont" | "textSize" | "tabIcon", string | null>
+>;
+
+// The header's Coptic cross (components/CopticCross.tsx) as an SVG data URL.
+function crossIcon(color: string) {
+  const bars = [
+    [10, 3, 4, 18], [3, 10, 18, 4], [7, 2, 10, 2.5], [7, 19.5, 10, 2.5], [2, 7, 2.5, 10], [19.5, 7, 2.5, 10],
+  ]
+    .map(([x, y, w, h]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="0.5"/>`)
+    .join("");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="${color}">${bars}</svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
 
 function pick<T extends readonly string[]>(options: T, value: string | null | undefined, fallback: T[number]): T[number] {
   return options.includes(value ?? "") ? (value as T[number]) : fallback;
@@ -105,6 +120,7 @@ export async function getTheme(): Promise<Theme> {
     headingFont: pick(HEADING_FONTS, stored.headingFont, "newsreader"),
     bodyFont: pick(BODY_FONTS, stored.bodyFont, "plex"),
     textSize: pick(TEXT_SIZES, stored.textSize, "normal"),
+    tabIcon: stored.tabIcon?.startsWith("https://") ? stored.tabIcon : crossIcon(accent),
   };
 }
 

@@ -59,6 +59,10 @@ export const themeCollection = buildCollection({
             description: "Scales all text on the site. Default: Normal.",
             dataType: "string",
             enumValues: { normal: "Normal", large: "Large" }
+        },
+        tabIcon: {
+            ...imageProperty("Tab icon", "site"),
+            description: "The small icon in the browser tab. Use a square image, at least 64×64 (PNG works best). Leave blank for the Coptic cross in the accent color."
         }
     }
 });
