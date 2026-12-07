@@ -30,3 +30,25 @@ export async function isAdminToken(token: string | null | undefined): Promise<bo
   const role = data?.fields?.role?.stringValue ?? "admin";
   return role === "admin";
 }
+
+// Where the CMS runs. Browsers only send the CMS's requests from these origins.
+const CMS_ORIGINS = new Set([
+  "https://stmary-website.web.app",
+  "https://stmary-website.firebaseapp.com",
+  "https://admin-stmarychicago.web.app",
+  "https://admin.stmaryofchicago.org",
+  "http://localhost:5173",
+]);
+
+/** CORS headers that let the CMS call one of the website's endpoints. */
+export function cmsCorsHeaders(request: Request, methods: string): Record<string, string> {
+  const origin = request.headers.get("origin") ?? "";
+  if (!CMS_ORIGINS.has(origin)) return {};
+  return {
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Methods": methods,
+    "Access-Control-Allow-Headers": "Authorization, Content-Type",
+    "Access-Control-Max-Age": "86400",
+    Vary: "Origin",
+  };
+}

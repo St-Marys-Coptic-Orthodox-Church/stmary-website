@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import CopticCross from "@/components/CopticCross";
 import type { SiteSettings } from "@/lib/settings";
 
@@ -66,6 +66,17 @@ function buildNav(s: SiteSettings): NavItem[] {
   ];
 }
 
+// The member link says "My family" once someone has signed in. The page is
+// cached for everyone, so this reads a harmless flag cookie in the browser
+// (set at sign-in, see lib/members/session.ts) rather than asking the server.
+function useSignedIn() {
+  return useSyncExternalStore(
+    () => () => {},
+    () => /(?:^|;\s*)member=1(?:;|$)/.test(document.cookie),
+    () => false,
+  );
+}
+
 function hasGroups(item: NavItem): item is { label: string; groups: NavGroup[] } {
   return "groups" in item;
 }
@@ -80,6 +91,8 @@ export default function Navbar({ settings }: { settings: SiteSettings }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
   const nav = buildNav(settings);
+  const signedIn = useSignedIn();
+  const member = signedIn ? { label: "My family", href: "/family" } : { label: "Sign in", href: "/sign-in" };
 
   const chevron = (
     <svg className="size-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden>
@@ -174,12 +187,20 @@ export default function Navbar({ settings }: { settings: SiteSettings }) {
             })}
           </nav>
 
-          <Link
-            href="/donate"
-            className="hidden h-9 items-center rounded-lg bg-accent px-4 text-sm font-medium text-white transition-colors hover:bg-accent-hover md:flex"
-          >
-            Donate
-          </Link>
+          <div className="hidden items-center gap-1 md:flex">
+            <Link
+              href={member.href}
+              className="rounded-lg px-3 py-2 text-sm text-ink-2 transition-colors hover:bg-raised hover:text-ink"
+            >
+              {member.label}
+            </Link>
+            <Link
+              href="/donate"
+              className="flex h-9 items-center rounded-lg bg-accent px-4 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
+            >
+              Donate
+            </Link>
+          </div>
 
           <button
             className="rounded-lg p-2 text-ink md:hidden"
@@ -241,6 +262,13 @@ export default function Navbar({ settings }: { settings: SiteSettings }) {
               )}
             </div>
           ))}
+          <Link
+            href={member.href}
+            className="block rounded-lg px-3 py-3 text-[0.9375rem] text-ink"
+            onClick={() => setMobileOpen(false)}
+          >
+            {member.label}
+          </Link>
           <div className="px-3 py-3">
             <Link
               href="/donate"

@@ -70,6 +70,14 @@ export type Household = {
     geoPrecision?: string;
     archived?: boolean;
     unlisted?: boolean;
+    /**
+     * The member account (a person's `uid`) that owns the family on the
+     * website: the first member to sign in and link, or whoever ownership
+     * passed to. The owner edits the address and the people who haven't signed
+     * in, invites, and approves requests. Set by the website's server; the
+     * rules let only clergy and admins change it in the CMS.
+     */
+    ownerUid?: string;
     people?: Person[];
 };
 

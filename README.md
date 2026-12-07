@@ -89,6 +89,39 @@ npm run dev        # admin at http://localhost:5173
 
 Both read and write the live Firebase project (`stmary-website`).
 
+### Member sign-in
+
+Parish members sign in on the website (`/sign-in`) with Google or an emailed link, and see their family at `/family`. The code is in `lib/members/`, `app/(member)/`, `app/api/member/` and `components/members/`.
+
+- **Browsers never read the directory.** Every member read and write goes through the route handlers in `app/api/member/`. They use firebase-admin, verify the member's session on every request, and return or accept only member-safe fields (`lib/members/logic.ts`). Tier, visits, Data Health and other families never leave the server.
+- **Session:** after Firebase Auth sign-in in the browser, `/api/member/session` swaps the ID token for a Firebase session cookie called `__session`. Firebase Hosting forwards only that cookie name, and makes it part of its cache key. Every request checks the cookie, including whether it was revoked. Signing out revokes the account's sessions on the server, so a copied cookie stops working at once.
+- **Linking:** at sign-in, a living adult whose email equals the verified email (compared lowercased) is linked by setting their `uid`, and clergy get a `memberEvents` notice they can undo. Anyone else goes to `/onboarding`. There they either register a new family, which becomes a `directoryIntake` entry with `source: "Website"`, or ask to join a family by a parent's email; the request goes to that family's owner. The answer to that request is always the same, whether or not the family exists.
+- **Owner:** each family has an owner, `ownerUid` on the household: the first member to sign in and link. The owner edits the address and the people who haven't signed in (children, adults without an account), adds children, shares single-use invite links (good for 7 days), and approves or declines join requests.
+- **Everyone else:** every linked member edits their own record (names, phone, email, birthday, occupation, interests) and never another linked member's. Members who aren't the owner see the family's member-safe details and edit only themselves. Pastoral data is never shown.
+- **Invites:** an invitee claims any listed adult nobody has linked, except the head or spouse, or adds themselves; either way they join as a regular member. Claiming the head or spouse sends a transfer request to the owner. Approved, the claimant is linked and becomes the owner, and the old owner stays as a member. Declined, nothing changes, and the claimant sees the same neutral message.
+- **Log:** every change is logged in `memberChanges`, plus `updatedAt` and `updatedBy` on the household.
+- **Adults only:** a person is an adult at 18, going by birth date. Without one, only heads, spouses, parents and grandparents count as adults.
+- **Not cached:** member pages and endpoints are `force-dynamic` and send `Cache-Control: private, no-store`.
+- **Clergy endpoint:** `GET /api/member/clergy` lists recent link, join and ownership notices. `POST { undo: id }` undoes a link or join, and `POST { transfer: { hid, personId } }` makes another linked member the owner, for when the owner moved away, reposed, or stopped responding. All take a clergy or admin ID token, for the CMS to call later. In the CMS itself, the rules let only clergy and admins change `ownerUid`.
+
+**Running it locally:** member sign-in refuses to start outside App Hosting unless the emulators are set. That way a local run can never touch the real directory.
+
+```bash
+npx firebase-tools emulators:start --only firestore,auth --project demo-stmary-rules
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 \
+NEXT_PUBLIC_MEMBER_PROJECT_ID=demo-stmary-rules NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 \
+npm run dev
+```
+
+**Tests:** `npm test` runs the unit tests, and `npm run test:members` adds the emulator tests. `npm run test:rules` runs the Firestore rules tests.
+
+**One-time setup in the Firebase console (project `stmary-website`):**
+1. Authentication > Sign-in method: turn on **Google** (it is probably already on for the CMS). Under Email/Password, turn on **Email link (passwordless sign-in)**.
+2. Authentication > Settings > Authorized domains: add `stmarychicago.web.app`, `stmary-website--stmary-website.us-east4.hosted.app`, `stmaryofchicago.org` and `www.stmaryofchicago.org`.
+3. IAM: the App Hosting backend's service account (`firebase-app-hosting-compute@stmary-website.iam.gserviceaccount.com`) needs **Firebase Authentication Admin** to create session cookies, and **Cloud Datastore User** for Firestore.
+4. Deploy hosting (`firebase deploy --only hosting`) to pick up the `private, no-store` header for member paths in `firebase.json`.
+5. Apple sign-in is not set up yet. It needs an Apple Developer account and a Services ID.
+
 ### Deploying
 
 - **Website:** merge to `main`; App Hosting builds and deploys it.

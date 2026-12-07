@@ -1,17 +1,10 @@
 import { unstable_cache } from "next/cache";
 import { getApp, getApps, initializeApp } from "firebase/app";
 import { collection, doc, getDoc, getDocs, getFirestore, Timestamp } from "firebase/firestore/lite";
+import { firebaseConfig } from "@/lib/firebaseConfig";
 
-// Public Firebase web config (not secret). Content is publicly readable;
-// Firestore security rules allow writes only from CMS admins.
-const firebaseConfig = {
-  apiKey: "AIzaSyD5YjXdKk4x99hW36gP-lfE3may8xkvdyA",
-  authDomain: "stmary-website.firebaseapp.com",
-  projectId: "stmary-website",
-  storageBucket: "stmary-website.firebasestorage.app",
-  messagingSenderId: "705443336625",
-  appId: "1:705443336625:web:2c1eb33fa86eae792cad90",
-};
+// Content is publicly readable; Firestore security rules allow writes only
+// from CMS admins.
 
 function db() {
   const app = getApps().length ? getApp() : initializeApp(firebaseConfig);

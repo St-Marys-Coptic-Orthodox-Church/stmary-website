@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { SITE_HOSTS } from "@/lib/siteHosts";
 
 // Addresses from the old site (stmaryofchicago.org) that people may still have
 // bookmarked or find in search results, sent to the matching new pages.
@@ -41,16 +42,10 @@ function destination(path: string): string | null {
   return null;
 }
 
-// The site's own addresses. Behind App Hosting, request.url is an internal
-// address, so the visitor's host comes from the forwarded headers, but only if
-// it's one of these: the redirects are cached by the CDN, and an unchecked host
-// header would let anyone poison that cache with a redirect to their own site.
-const SITE_HOSTS = new Set([
-  "stmarychicago.web.app",
-  "stmary-website--stmary-website.us-east4.hosted.app",
-  "www.stmaryofchicago.org",
-  "stmaryofchicago.org",
-]);
+// The visitor's host comes from the forwarded headers, but only if it's one of
+// the site's own (SITE_HOSTS): the redirects are cached by the CDN, and an
+// unchecked host header would let anyone poison that cache with a redirect to
+// their own site.
 const DEFAULT_ORIGIN = "https://stmarychicago.web.app";
 
 function siteOrigin(request: NextRequest) {

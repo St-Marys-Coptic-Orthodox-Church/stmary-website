@@ -122,6 +122,10 @@ rules_version = '2';
 //     gradeOverride, reposeDate, uid (linked member account, optional).
 //     Rules cannot loop, so items are not checked one by one.
 //   - createdAt, updatedAt: timestamp (optional); updatedBy: string (optional)
+//   - ownerUid: string (optional, <=128) - the member account that owns the
+//     family on the website: the first member to link, or whoever ownership
+//     passed to. Set by the website's server; in the CMS only clergy and
+//     admins may change it.
 //   Servants, clergy and admins read and edit. Engagement levels are NOT here.
 //
 // Subcollection: households/{id}/visits    (clergy and admins only)
@@ -149,6 +153,39 @@ rules_version = '2';
 //   in the directory: name, phone, note, status, hid, events, source, address
 // Collection: directoryHealth     (servants, clergy, admins) - Data Health
 //   claims and dismissals: key, state, by, date
+//
+// ---------------------------------------------------------------
+// Members (website sign-in). Server only: no browser may read or write
+// these, not even admins'. The website's server reaches them through
+// firebase-admin (lib/members/), which bypasses these rules, and members get
+// only the fields the server chooses. The catch-all at the bottom denies
+// them; tests/rules/directory.test.mjs checks that.
+// ---------------------------------------------------------------
+//
+// Collection: memberLinks         (ID: the member's Firebase uid)
+//   - hid, personId: strings; at: timestamp. A lookup cache. The person's
+//     uid inside households/{hid}.people is what actually links them.
+// Collection: memberInvites       (ID: sha256 of the invite token)
+//   - hid, createdBy (uid), createdByEmail, createdAt, expiresAt (7 days),
+//     usedAt, usedBy (uid). Single use. The token itself is never stored.
+// Collection: memberJoinRequests  (ID: the requester's uid)
+//   - uid, email, first, last, dob, phone, parentEmail, hid (or null when
+//     no family matched), status: 'pending' | 'unmatched' | 'approved' |
+//     'declined' | 'stale', createdAt, decidedAt, decidedBy, personId.
+//     Seen and decided by the family's owner.
+// Collection: memberTransferRequests  (ID: the requester's uid) - an invitee
+//   who says they are the head or spouse, waiting for the owner. Approved,
+//   they're linked and become the owner.
+//   - uid, email, hid, personId, status: 'pending' | 'approved' |
+//     'declined' | 'stale', createdAt, decidedAt, decidedBy
+// Collection: memberEvents        (ID: auto) - notices for clergy
+//   - type: 'linked' | 'joined-invite' | 'joined-request' |
+//     'owner-transfer' | 'owner-by-clergy', uid, email, hid, personId (null
+//     for owner-by-clergy), name, by, at, undone (bool), undoneBy, undoneAt
+// Collection: memberChanges       (ID: auto) - every change members make
+//   - hid, uid, by (email), at, action ('link' | 'join' | 'edit' |
+//     'approve-join' | 'approve-transfer' | 'owner' | 'unlink'),
+//     changes: list of {personId, field, from, to}
 //
 // ===============================================================
 
@@ -446,7 +483,8 @@ service cloud.firestore {
 
     function isValidHousehold(d) {
       return hasOnlyAllowedFields(d, ['street', 'city', 'state', 'zip', 'lat', 'lng',
-          'geoPrecision', 'archived', 'unlisted', 'people', 'createdAt', 'updatedAt', 'updatedBy'])
+          'geoPrecision', 'archived', 'unlisted', 'people', 'createdAt', 'updatedAt', 'updatedBy',
+          'ownerUid'])
         && optStr(d, 'street', 300)
         && optStr(d, 'city', 100)
         && optStr(d, 'state', 50)
@@ -459,7 +497,15 @@ service cloud.firestore {
         && optList(d, 'people', 60)
         && optTimestamp(d, 'createdAt')
         && optTimestamp(d, 'updatedAt')
-        && optStr(d, 'updatedBy', 200);
+        && optStr(d, 'updatedBy', 200)
+        && optStr(d, 'ownerUid', 128);
+    }
+
+    // A family's website owner changes only through clergy or admins (or the
+    // website's server, which bypasses rules). Servants' saves must keep it.
+    function keepsOwner() {
+      return request.resource.data.get('ownerUid', null)
+        == (resource == null ? null : resource.data.get('ownerUid', null));
     }
 
     function isValidVisit(d) {
@@ -641,7 +687,8 @@ service cloud.firestore {
 
     match /households/{id} {
       allow read: if isServant();
-      allow create, update: if isServant() && isValidHousehold(request.resource.data);
+      allow create, update: if isServant() && isValidHousehold(request.resource.data)
+        && (isClergy() || keepsOwner());
       // Families are archived, not deleted, in normal use.
       allow delete: if isClergy();
 

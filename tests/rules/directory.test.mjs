@@ -4,7 +4,7 @@
 import { after, before, beforeEach, describe, test } from "node:test";
 import { readFileSync } from "node:fs";
 import { assertFails, assertSucceeds, initializeTestEnvironment } from "@firebase/rules-unit-testing";
-import { collectionGroup, deleteDoc, doc, getDoc, getDocs, setDoc } from "firebase/firestore";
+import { collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, setDoc } from "firebase/firestore";
 
 let env;
 
@@ -110,6 +110,25 @@ describe("households", () => {
     await assertFails(setDoc(doc(db("admin"), "households", "h1"), { street: "x", tier: "Steady" }));
   });
 
+  test("a family's website owner (ownerUid) survives CMS saves, and only clergy and admins change it", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "households", "h1"), { street: "1 Main St", ownerUid: "uid-owner", people: [] });
+    });
+    // FireCMS merges, so a servant's save keeps the owner as it is.
+    await assertSucceeds(setDoc(doc(db("servant"), "households", "h1"), {
+      street: "2 Main St", city: null, updatedAt: new Date(), updatedBy: people.servant, people: [],
+    }, { merge: true }));
+    await assertFails(setDoc(doc(db("servant"), "households", "h1"), { ownerUid: "uid-other" }, { merge: true }));
+    await assertFails(setDoc(doc(db("servant"), "households", "h1"), { street: "3 Main St", people: [] }));
+    await assertFails(setDoc(doc(db("servant"), "households", "h2"), { street: "New family", ownerUid: "uid-x" }));
+    await assertSucceeds(setDoc(doc(db("servant"), "households", "h2"), { street: "New family" }));
+    for (const who of ["clergy", "admin"]) {
+      await assertSucceeds(setDoc(doc(db(who), "households", "h1"), { ownerUid: `uid-${who}` }, { merge: true }));
+    }
+    await assertFails(setDoc(doc(db("admin"), "households", "h1"), { ownerUid: 42 }, { merge: true }));
+    await assertFails(setDoc(doc(db("admin"), "households", "h1"), { ownerUid: "x".repeat(129) }, { merge: true }));
+  });
+
   test("servants can't delete families", async () => {
     await assertFails(deleteDoc(doc(db("servant"), "households", "h1")));
     await assertSucceeds(deleteDoc(doc(db("clergy"), "households", "h1")));
@@ -201,5 +220,42 @@ describe("other directory collections", () => {
   test("servants can claim and dismiss Data Health items", async () => {
     await assertSucceeds(setDoc(doc(db("servant"), "directoryHealth", "claim:dobKid"), { key: "claim:dobKid", state: "claim", by: "Mina" }));
     await assertFails(setDoc(doc(db("stranger"), "directoryHealth", "claim:x"), { key: "claim:x", state: "claim" }));
+  });
+});
+
+describe("member collections (server only)", () => {
+  const MEMBER_COLLECTIONS = [
+    "memberLinks", "memberInvites", "memberJoinRequests", "memberTransferRequests", "memberEvents", "memberChanges",
+  ];
+  // A website member: signed in with a verified email, linked to a family, not on the CMS list.
+  const member = () =>
+    env.authenticatedContext("uid-member", { email: "member@example.com", email_verified: true }).firestore();
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const fs = ctx.firestore();
+      for (const col of MEMBER_COLLECTIONS) await setDoc(doc(fs, col, "uid-member"), { hid: "h1", uid: "uid-member" });
+      await setDoc(doc(fs, "households", "h2"), { people: [{ id: "m1", first: "Member", uid: "uid-member" }] });
+    });
+  });
+
+  test("nobody reads or writes them from a browser, not even admins or clergy", async () => {
+    const everyone = [member(), db("admin"), db("legacy"), db("clergy"), db("servant"), env.unauthenticatedContext().firestore()];
+    for (const fs of everyone) {
+      for (const col of MEMBER_COLLECTIONS) {
+        await assertFails(getDoc(doc(fs, col, "uid-member")));
+        await assertFails(getDocs(collection(fs, col)));
+        await assertFails(setDoc(doc(fs, col, "new"), { hid: "h1" }));
+        await assertFails(setDoc(doc(fs, col, "uid-member"), { hid: "h2" }));
+        await assertFails(deleteDoc(doc(fs, col, "uid-member")));
+      }
+    }
+  });
+
+  test("a linked member can't read or edit families directly, even their own", async () => {
+    await assertFails(getDoc(doc(member(), "households", "h2")));
+    await assertFails(setDoc(doc(member(), "households", "h2"), { street: "x" }));
+    await assertFails(getDoc(doc(member(), "households", "h2", "pastoral", "levels")));
+    await assertFails(setDoc(doc(member(), "directoryIntake", "x"), { status: "pending", source: "Website" }));
   });
 });
