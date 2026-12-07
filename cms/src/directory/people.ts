@@ -139,6 +139,13 @@ export function headOf(h: Household): Person {
 
 export const famName = (h: Household) => headOf(h).last || "Family";
 
+/**
+ * The family name saved on each household (households.familyName), so titles,
+ * cards and links can show it. Same rule as famName; the website's member
+ * server (lib/members/logic.ts familyNameOf) uses the same rule too.
+ */
+export const familyNameOf = (people: Person[] | undefined) => famName({ id: "", people: people || [] });
+
 export const famLabel = (h: Household) => {
     const hd = headOf(h);
     return (hd.last || "") + ", " + (hd.first || "") + " (" + (h.street || "no address") + ")";

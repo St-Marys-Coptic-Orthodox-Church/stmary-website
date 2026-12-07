@@ -4,6 +4,7 @@ import type { Role } from "../roles";
 import { DayField } from "./DayField";
 import { addressLine, DAY_PATTERN, emailOf, familyName, today, uid } from "./helpers";
 import { levelsView } from "./LevelsView";
+import { familyNameOf } from "./people";
 import { PersonField } from "./PersonField";
 import { FamilyField, FamilyPreview } from "./FamilyField";
 import type { Household, Person, Status, Task, Visit } from "./types";
@@ -14,7 +15,13 @@ import { COLLECTIONS, RANKS, VISIT_TYPES } from "./types";
 // may be written: `isValidHousehold` allows only the household fields below.
 
 /** A household document as stored: the type's fields plus who changed it and when. */
-type HouseholdDoc = Omit<Household, "id"> & { createdAt?: Date; updatedAt?: Date; updatedBy?: string | null };
+type HouseholdDoc = Omit<Household, "id"> & {
+    createdAt?: Date;
+    updatedAt?: Date;
+    updatedBy?: string | null;
+    /** The head's last name, saved for titles and cards (see famName). */
+    familyName?: string;
+};
 
 const relationEnum = {
     head: "Head of household",
@@ -151,7 +158,7 @@ function onFamilyPreSave({ values, previousValues, context }: EntityOnPreSavePro
         }
         return person;
     });
-    return { ...values, people, updatedBy: emailOf(context.authController.user) || null };
+    return { ...values, people, familyName: familyNameOf(people), updatedBy: emailOf(context.authController.user) || null };
 }
 
 type VisitDoc = Omit<Visit, "id">;
@@ -228,16 +235,13 @@ function familiesCollection(role: Role): EntityCollection {
         // Servants never get the pastoral parts, so the CMS never asks for them.
         subcollections: clergy ? [visitsCollection() as EntityCollection] : undefined,
         entityViews: clergy ? [levelsView] : undefined,
-        propertiesOrder: ["family", "address", "people", "archived", "unlisted",
+        // Cards, page titles and links show the family name, not the address.
+        titleProperty: "familyName",
+        // Search finds a family by anyone's name in it (see familySearch.ts).
+        textSearchEnabled: true,
+        propertiesOrder: ["familyName", "address", "people", "archived", "unlisted",
             "street", "city", "state", "zip", "lat", "lng", "geoPrecision", "createdAt", "updatedAt", "updatedBy"],
         additionalFields: [
-            {
-                key: "family",
-                name: "Family",
-                width: 200,
-                dependencies: ["people"],
-                value: ({ entity }) => familyName(entity.values)
-            },
             {
                 key: "address",
                 name: "Address",
@@ -247,6 +251,14 @@ function familiesCollection(role: Role): EntityCollection {
             }
         ],
         properties: {
+            // Saved from the people on every write, for titles, cards and links.
+            familyName: {
+                name: "Family",
+                description: "The head of household's last name. Set automatically.",
+                dataType: "string",
+                readOnly: true,
+                columnWidth: 200
+            },
             street: { name: "Street", dataType: "string", hideFromCollection: true, validation: { max: 300 } },
             city: { name: "City", dataType: "string", hideFromCollection: true, validation: { max: 100 } },
             state: { name: "State", dataType: "string", hideFromCollection: true, validation: { max: 50 } },
