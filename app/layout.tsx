@@ -1,14 +1,5 @@
 import type { Metadata } from "next";
-import {
-  EB_Garamond,
-  IBM_Plex_Sans,
-  IBM_Plex_Sans_Arabic,
-  Lora,
-  Newsreader,
-  Noto_Naskh_Arabic,
-  Noto_Sans,
-  Source_Sans_3,
-} from "next/font/google";
+import localFont from "next/font/local";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { getSiteSettings } from "@/lib/settings";
@@ -19,17 +10,27 @@ import "./globals.css";
 // immediate refresh through /api/revalidate, so edits don't wait for this.
 export const revalidate = 86400;
 
-const plex = IBM_Plex_Sans({ variable: "--font-plex", subsets: ["latin"], weight: ["400", "500", "600"] });
-const plexArabic = IBM_Plex_Sans_Arabic({ variable: "--font-plex-arabic", subsets: ["arabic"], weight: ["400", "500", "600"] });
-const newsreader = Newsreader({ variable: "--font-newsreader", subsets: ["latin"], weight: ["400", "500"] });
-const naskh = Noto_Naskh_Arabic({ variable: "--font-naskh", subsets: ["arabic"], weight: ["400", "500"] });
+// Fonts are stored in app/fonts (all SIL Open Font License, from Google Fonts)
+// rather than downloaded at build time: fetching them from Google during App
+// Hosting builds failed intermittently and broke deploys.
+const plex = localFont({ src: "./fonts/plex-sans.woff2", weight: "400 600", variable: "--font-plex" });
+const plexArabic = localFont({
+  src: [
+    { path: "./fonts/plex-sans-arabic-400.woff2", weight: "400" },
+    { path: "./fonts/plex-sans-arabic-500.woff2", weight: "500" },
+    { path: "./fonts/plex-sans-arabic-600.woff2", weight: "600" },
+  ],
+  variable: "--font-plex-arabic",
+});
+const newsreader = localFont({ src: "./fonts/newsreader.woff2", weight: "400 500", variable: "--font-newsreader" });
+const naskh = localFont({ src: "./fonts/noto-naskh-arabic.woff2", weight: "400 500", variable: "--font-naskh" });
 
 // Optional fonts editors can pick in the CMS (Theme). Not preloaded, so a
 // visitor only downloads the ones the chosen theme actually uses.
-const lora = Lora({ variable: "--font-lora", subsets: ["latin"], weight: ["400", "500"], preload: false });
-const garamond = EB_Garamond({ variable: "--font-garamond", subsets: ["latin"], weight: ["400", "500"], preload: false });
-const sourceSans = Source_Sans_3({ variable: "--font-source-sans", subsets: ["latin"], weight: ["400", "500", "600"], preload: false });
-const notoSans = Noto_Sans({ variable: "--font-noto-sans", subsets: ["latin"], weight: ["400", "500", "600"], preload: false });
+const lora = localFont({ src: "./fonts/lora.woff2", weight: "400 500", variable: "--font-lora", preload: false });
+const garamond = localFont({ src: "./fonts/eb-garamond.woff2", weight: "400 500", variable: "--font-garamond", preload: false });
+const sourceSans = localFont({ src: "./fonts/source-sans-3.woff2", weight: "400 600", variable: "--font-source-sans", preload: false });
+const notoSans = localFont({ src: "./fonts/noto-sans.woff2", weight: "400 600", variable: "--font-noto-sans", preload: false });
 
 const fontVariables = [plex, plexArabic, newsreader, naskh, lora, garamond, sourceSans, notoSans]
   .map((f) => f.variable)
