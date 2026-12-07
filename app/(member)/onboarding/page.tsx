@@ -24,10 +24,11 @@ export default async function OnboardingPage() {
             Thank you. Your family&apos;s details are with the clergy, who will add you to the directory. Once they do,
             sign in again to see your family here.
           </Notice>
-        ) : state.pendingRequest ? (
-          <RequestSent />
         ) : (
-          <Onboarding email={member.email} />
+          <>
+            {state.pendingRequest && <RequestSent />}
+            <Onboarding email={member.email} requestSent={state.pendingRequest} />
+          </>
         )}
         <SignOutButton />
       </div>

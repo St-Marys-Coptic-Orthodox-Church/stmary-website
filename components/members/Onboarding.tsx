@@ -17,7 +17,7 @@ export function RequestSent() {
   );
 }
 
-export default function Onboarding({ email }: { email: string }) {
+export default function Onboarding({ email, requestSent = false }: { email: string; requestSent?: boolean }) {
   const [path, setPath] = useState<"" | "join" | "new">("");
   const [done, setDone] = useState<"" | "join" | "new">("");
 
@@ -33,14 +33,21 @@ export default function Onboarding({ email }: { email: string }) {
   return (
     <div className="space-y-8">
       <p className="text-[0.9375rem] leading-7 text-ink-2">
-        We couldn&apos;t find {email} in the parish directory. Is your family already registered with St. Mary&apos;s?
+        {requestSent ? (
+          "Wrong email, or still waiting? You can send another request, or register your family yourself."
+        ) : (
+          <>
+            We couldn&apos;t find {email} in the parish directory. Is your family already registered with St.
+            Mary&apos;s?
+          </>
+        )}
       </p>
       <div className="flex flex-wrap gap-3">
         <button type="button" className={path === "join" ? primaryButton : secondaryButton} onClick={() => setPath("join")}>
-          Yes, a parent registered us
+          {requestSent ? "Send another request" : "Yes, a parent registered us"}
         </button>
         <button type="button" className={path === "new" ? primaryButton : secondaryButton} onClick={() => setPath("new")}>
-          No, register my family
+          {requestSent ? "Register my family instead" : "No, register my family"}
         </button>
       </div>
       {path === "join" && <JoinRequestForm onDone={() => setDone("join")} />}

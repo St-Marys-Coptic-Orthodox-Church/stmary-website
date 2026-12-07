@@ -254,8 +254,10 @@ export async function onboardingState(db: Firestore, uid: string): Promise<Onboa
   ]);
   return {
     pendingIntake: intake.docs.some((d) => d.get("status") === "pending"),
-    // "unmatched" (no such family) looks exactly like "pending" to the requester.
-    pendingRequest: request.exists && ["pending", "unmatched"].includes(request.get("status")),
+    // Whatever happened to the request (no such family, waiting, declined),
+    // the requester sees the same "request sent", so it never tells them
+    // whether a family exists. Only approval changes anything: they're linked.
+    pendingRequest: request.exists && request.get("status") !== "approved",
   };
 }
 
