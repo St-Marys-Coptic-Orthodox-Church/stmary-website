@@ -1,5 +1,5 @@
 import { buildCollection, buildProperty } from "@firecms/core";
-import type { EntityCollection, EntityOnPreSaveProps } from "@firecms/core";
+import type { EntityCollection, EntityOnPreSaveProps, ViewMode } from "@firecms/core";
 import type { Role } from "../roles";
 import { DayField } from "./DayField";
 import { addressLine, DAY_PATTERN, emailOf, familyName, today, uid } from "./helpers";
@@ -62,6 +62,14 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July",
 const AGE_GROUPS = ["Under 18", "18 to 29", "30 to 50", "51 to 60", "60+"];
 
 const rankEnum = Object.fromEntries(RANKS.filter(Boolean).map(r => [r, r]));
+
+/**
+ * Phones and small tablets open the families list as cards, which fit the screen; the table is
+ * wider than the screen there. Below 1024px is where FireCMS itself switches to its small
+ * layout. Someone who picks a view keeps it: FireCMS remembers their choice over this default.
+ */
+const smallScreenViewMode = (): ViewMode =>
+    typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches ? "cards" : "table";
 
 const dayProperty = (name: string, description?: string) => buildProperty({
     name,
@@ -240,6 +248,7 @@ function familiesCollection(role: Role): EntityCollection {
         titleProperty: "familyName",
         // Search finds a family by anyone's name in it (see familySearch.ts).
         textSearchEnabled: true,
+        defaultViewMode: smallScreenViewMode(),
         propertiesOrder: ["familyName", "address", "people", "archived", "unlisted",
             "street", "city", "state", "zip", "lat", "lng", "geoPrecision", "createdAt", "updatedAt", "updatedBy"],
         additionalFields: [
