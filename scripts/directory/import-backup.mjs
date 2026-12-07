@@ -187,10 +187,21 @@ export function planImport(backup, { loggedBy }) {
     if (!d.name) warn(`${where}: has no name; the rules will refuse edits until it gets one`);
     return d;
   });
-  simple(backup.intake, "directoryIntake", (d) => {
+  simple(backup.intake, "directoryIntake", (d, where) => {
     // The old app marked an accepted form "approved" with householdId; the
     // new data contract calls these "added" and hid.
     if (d.status === "approved") d.status = "added";
+    // A later version of the old app closed forms for families already in the
+    // directory as "inDirectory", with no family link. The new contract has no
+    // such status, so they become dismissed, with a note saying why.
+    if (d.status === "inDirectory") {
+      d.status = "dismissed";
+      d.note = [d.note, "Already in the directory (old app)."].filter(Boolean).join(" ");
+    }
+    // Any other status the rules don't know would block edits; flag it.
+    if (d.status && !["pending", "added", "merged", "dismissed"].includes(d.status)) {
+      warn(`${where}: unknown status "${d.status}"; the rules will refuse edits`);
+    }
     if (d.householdId && !d.hid) d.hid = d.householdId;
     delete d.householdId;
     if (Array.isArray(d.people)) d.people = d.people.map(cleanPerson);
