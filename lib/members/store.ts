@@ -63,7 +63,8 @@ export const C = {
   changes: "memberChanges",
 } as const;
 
-export const INVITE_DAYS = 7;
+/** How long an invite link works: one day, so a forwarded link goes stale fast. */
+export const INVITE_HOURS = 24;
 
 /** A signed-in member: the Firebase account and its verified email. */
 export type Actor = { uid: string; email: string };
@@ -388,7 +389,7 @@ export function hashToken(token: string): string {
 export async function createInvite(db: Firestore, actor: Actor): Promise<{ token: string; expiresAt: string }> {
   await findLink(db, actor.uid);
   const token = randomBytes(24).toString("base64url");
-  const expiresAt = Timestamp.fromMillis(Date.now() + INVITE_DAYS * 86400_000);
+  const expiresAt = Timestamp.fromMillis(Date.now() + INVITE_HOURS * 3600_000);
   await db.runTransaction(async (tx) => {
     const { hid } = await requireOwnerTx(db, tx, actor.uid);
     // Only the hash is stored, so the database never holds a usable link.

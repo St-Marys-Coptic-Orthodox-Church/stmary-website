@@ -323,7 +323,7 @@ function Invite() {
               {copied ? "Copied" : "Copy link"}
             </button>
             <span className="text-sm text-ink-3">
-              Expires {new Date(link.expiresAt).toLocaleDateString("en-US", { month: "long", day: "numeric" })}.
+              Works once, until {new Date(link.expiresAt).toLocaleString("en-US", { weekday: "long", hour: "numeric", minute: "2-digit" })}.
             </span>
           </div>
         </div>

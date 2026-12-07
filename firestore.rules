@@ -166,7 +166,7 @@ rules_version = '2';
 //   - hid, personId: strings; at: timestamp. A lookup cache. The person's
 //     uid inside households/{hid}.people is what actually links them.
 // Collection: memberInvites       (ID: sha256 of the invite token)
-//   - hid, createdBy (uid), createdByEmail, createdAt, expiresAt (7 days),
+//   - hid, createdBy (uid), createdByEmail, createdAt, expiresAt (24 hours),
 //     usedAt, usedBy (uid). Single use. The token itself is never stored.
 // Collection: memberJoinRequests  (ID: the requester's uid)
 //   - uid, email, first, last, dob, phone, parentEmail, hid (or null when
