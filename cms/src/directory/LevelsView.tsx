@@ -4,6 +4,7 @@ import type { EntityCustomView, EntityCustomViewParams } from "@firecms/core";
 import { fullName, today } from "./helpers";
 import type { PastoralLevels, Person, PersonLevel, Tier } from "./types";
 import { COLLECTIONS, TIERS } from "./types";
+import { tap } from "./tools/ui";
 
 // Engagement levels live in households/{id}/pastoral/levels, apart from the
 // family, so servants never receive them. This tab is added to the family
@@ -65,7 +66,7 @@ function LevelsPanel({ entity }: EntityCustomViewParams) {
     const people = ((entity.values?.people as Person[] | undefined) ?? []).filter(p => p.id && living(p));
 
     return (
-        <div className="flex flex-col gap-4 p-8 max-w-3xl">
+        <div className="flex flex-col gap-4 p-4 md:p-8 max-w-3xl">
             <p className="text-sm opacity-70">
                 Private to clergy and admins. Each change is dated today and kept in the person's history.
                 People added to the family appear here once the family is saved.
@@ -84,7 +85,7 @@ function LevelsPanel({ entity }: EntityCustomViewParams) {
                                         value={level?.tier ?? ""}
                                         disabled={saving !== null}
                                         onChange={(e) => setTier(p.id, e.target.value as Tier)}
-                                        className="h-9 rounded border border-surface-300 bg-transparent px-2"
+                                        className={"h-9 rounded border border-surface-300 bg-transparent px-2 " + tap}
                                     >
                                         <option value="">Not yet set</option>
                                         {TIERS.map(t => <option key={t} value={t}>{t}</option>)}
