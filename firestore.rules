@@ -150,6 +150,31 @@ rules_version = '2';
 // Collection: directoryHealth     (servants, clergy, admins) - Data Health
 //   claims and dismissals: key, state, by, date
 //
+// ---------------------------------------------------------------
+// Members (website sign-in). Server only: no browser may read or write
+// these, not even admins'. The website's server reaches them through
+// firebase-admin (lib/members/), which bypasses these rules, and members get
+// only the fields the server chooses. The catch-all at the bottom denies
+// them; tests/rules/directory.test.mjs checks that.
+// ---------------------------------------------------------------
+//
+// Collection: memberLinks         (ID: the member's Firebase uid)
+//   - hid, personId: strings; at: timestamp. A lookup cache. The person's
+//     uid inside households/{hid}.people is what actually links them.
+// Collection: memberInvites       (ID: sha256 of the invite token)
+//   - hid, createdBy (uid), createdByEmail, createdAt, expiresAt (7 days),
+//     usedAt, usedBy (uid). Single use. The token itself is never stored.
+// Collection: memberJoinRequests  (ID: the requester's uid)
+//   - uid, email, first, last, dob, phone, parentEmail, hid (or null when
+//     no family matched), status: 'pending' | 'unmatched' | 'approved' |
+//     'declined' | 'stale', createdAt, decidedAt, decidedBy, personId
+// Collection: memberEvents        (ID: auto) - notices for clergy
+//   - type: 'linked' | 'joined-invite' | 'joined-request', uid, email, hid,
+//     personId, name, by, at, undone (bool), undoneBy, undoneAt
+// Collection: memberChanges       (ID: auto) - every change members make
+//   - hid, uid, by (email), at, action ('link' | 'join' | 'edit' |
+//     'approve-join' | 'unlink'), changes: list of {personId, field, from, to}
+//
 // ===============================================================
 
 service cloud.firestore {
