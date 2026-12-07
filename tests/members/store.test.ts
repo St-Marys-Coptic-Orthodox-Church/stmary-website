@@ -255,6 +255,15 @@ describe.skipIf(!running)("member store on the emulators", () => {
   });
 
   describe("invites", () => {
+    test("an invite link works for 24 hours", async () => {
+      await fatherOwns();
+      const before = Date.now();
+      const { expiresAt } = await createInvite(db, father);
+      const hours = (Date.parse(expiresAt) - before) / 3600_000;
+      expect(hours).toBeGreaterThan(23.9);
+      expect(hours).toBeLessThanOrEqual(24.01);
+    });
+
     test("an invitee claims a listed adult as a regular member, once; the token is stored only as a hash", async () => {
       await fatherOwns();
       const { token } = await createInvite(db, father);
