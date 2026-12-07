@@ -17,6 +17,19 @@ export function RequestSent() {
   );
 }
 
+/**
+ * Shown to everyone whose name was checked against the directory, whether or
+ * not it matched anyone, and whatever the family decided.
+ */
+export function NameMatchSent() {
+  return (
+    <Notice>
+      If you&apos;re already listed in the parish directory, we&apos;ve asked your family to confirm it&apos;s you.
+      You&apos;ll get access once they do.
+    </Notice>
+  );
+}
+
 export default function Onboarding({ email, requestSent = false }: { email: string; requestSent?: boolean }) {
   const [path, setPath] = useState<"" | "join" | "new">("");
   const [done, setDone] = useState<"" | "join" | "new">("");
@@ -24,10 +37,14 @@ export default function Onboarding({ email, requestSent = false }: { email: stri
   if (done === "join") return <RequestSent />;
   if (done === "new")
     return (
-      <Notice>
-        Thank you. Your family&apos;s details are with the clergy, who will add you to the directory. Once they do, sign
-        in again to see your family here.
-      </Notice>
+      <div className="space-y-4">
+        <Notice>
+          Thank you. Your family&apos;s details are with the clergy, who will add you to the directory. Once they do,
+          sign in again to see your family here.
+        </Notice>
+        {/* The form's name is always checked, so this always shows. */}
+        <NameMatchSent />
+      </div>
     );
 
   return (

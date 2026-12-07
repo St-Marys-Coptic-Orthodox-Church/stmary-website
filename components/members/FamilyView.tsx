@@ -352,11 +352,12 @@ function Requests({
 }) {
   const [requests, setRequests] = useState(initial);
   const [error, setError] = useState("");
-  if (requests.join.length === 0 && requests.transfer.length === 0) return null;
+  if (requests.join.length === 0 && requests.transfer.length === 0 && requests.nameMatch.length === 0) return null;
   // Join requests link to anyone unlinked except the head or spouse; those change hands by transfer.
   const claimable = family.people.filter((p) => p.adult && !p.linked && p.relation !== "head" && p.relation !== "spouse");
 
-  async function decide(id: string, decision: Record<string, unknown>) {
+  // ownerChanges: approving makes someone else the account holder.
+  async function decide(id: string, decision: Record<string, unknown>, ownerChanges = false) {
     setError("");
     try {
       await api("/api/member/join-requests", "POST", { id, ...decision });
@@ -367,7 +368,7 @@ function Requests({
       }));
       if (decision.approve) {
         // After approving a transfer this member is no longer the owner; reload to show that.
-        if (decision.kind === "transfer") return window.location.reload();
+        if (decision.kind === "transfer" || ownerChanges) return window.location.reload();
         const { family: next } = await api<{ family: MemberFamily }>("/api/member/family", "GET");
         onFamily(next);
       }
@@ -392,6 +393,32 @@ function Requests({
                 Approve
               </button>
               <button type="button" className={secondaryButton} onClick={() => decide(r.id, { kind: "transfer", approve: false })}>
+                Decline
+              </button>
+            </div>
+          </li>
+        ))}
+        {requests.nameMatch.map((r) => (
+          <li key={r.id} className="py-4">
+            <p className="text-[0.9375rem] text-ink">
+              <span className="font-medium">{r.name}</span> signed in and says they&apos;re {r.personName} in your
+              family. Is this them? <span className="text-ink-3">({r.email})</span>
+            </p>
+            {r.transfer && (
+              <p className="mt-1 text-sm text-ink-2">
+                If you approve, they&apos;ll be linked to {r.personName} and become the family&apos;s account holder;
+                you&apos;ll stay in the family as a member.
+              </p>
+            )}
+            <div className="mt-3 flex gap-3">
+              <button
+                type="button"
+                className={primaryButton}
+                onClick={() => decide(r.id, { kind: "name-match", approve: true }, r.transfer)}
+              >
+                Approve
+              </button>
+              <button type="button" className={secondaryButton} onClick={() => decide(r.id, { kind: "name-match", approve: false })}>
                 Decline
               </button>
             </div>
