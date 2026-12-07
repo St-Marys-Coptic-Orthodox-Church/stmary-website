@@ -3,7 +3,7 @@ import localFont from "next/font/local";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { getSiteSettings } from "@/lib/settings";
-import { getTheme } from "@/lib/theme";
+import { getTheme, isPreview } from "@/lib/theme";
 import "./globals.css";
 
 // Pages are rebuilt at most once a day on their own. CMS saves trigger an
@@ -43,7 +43,7 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const [settings, theme] = await Promise.all([getSiteSettings(), getTheme()]);
+  const [settings, theme, preview] = await Promise.all([getSiteSettings(), getTheme(), isPreview()]);
 
   return (
     <html
@@ -56,6 +56,15 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       style={{ "--accent": theme.accent, "--accent-hover": theme.accentHover } as React.CSSProperties}
     >
       <body className="flex min-h-full flex-col">
+        {preview && (
+          <div className="bg-ink px-6 py-2 text-center text-sm text-paper">
+            Preview: you&apos;re seeing the draft Theme and Site Text. Visitors still see the live site.{" "}
+            {/* A plain link (not next/link) so the exit request reaches the server. */}
+            <a href="/api/preview/exit" className="font-medium underline underline-offset-4">
+              Exit preview
+            </a>
+          </div>
+        )}
         <Navbar settings={settings} />
         <main className="flex-1">{children}</main>
         <Footer settings={settings} />

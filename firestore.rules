@@ -77,14 +77,14 @@ rules_version = '2';
 //   - address, phone, email, donateUrl, the form/link URLs, stream URLs,
 //     YouTube channel/playlist IDs: all optional strings with size limits.
 //
-// Collection: theme        (ID: 'site' only) - the site's look
+// Collection: theme        (ID: 'site' = live, 'draft' = previewable draft) - the site's look
 //   - accentColor: string, hex like #7b2d2d (optional)
 //   - surface: 'warm' | 'white' | 'stone' (optional)
 //   - headingFont: 'newsreader' | 'lora' | 'garamond' | 'plex' (optional)
 //   - bodyFont: 'plex' | 'source-sans' | 'noto-sans' (optional)
 //   - textSize: 'normal' | 'large' (optional)
 //
-// Collection: siteText     (ID: 'site' only) - editable wording; blank = default
+// Collection: siteText     (ID: 'site' = live, 'draft' = previewable draft) - wording; blank = default
 //   - heroLocation, heroTitle, visitTitle and the page subtitles: strings (<=200)
 //   - heroIntro, visitText: strings (<=600)
 //   - historyText: string, markdown (<=5000)
@@ -405,16 +405,17 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Site look and wording: one document each, public to read, admin-only to write.
+    // Site look and wording: a live 'site' and a 'draft' document each. Public to
+    // read (the draft holds nothing private), admin-only to write.
     match /theme/{id} {
       allow read: if true;
-      allow create, update: if isAdmin() && id == 'site' && isValidTheme(request.resource.data);
+      allow create, update: if isAdmin() && id in ['site', 'draft'] && isValidTheme(request.resource.data);
       allow delete: if false;
     }
 
     match /siteText/{id} {
       allow read: if true;
-      allow create, update: if isAdmin() && id == 'site' && isValidSiteText(request.resource.data);
+      allow create, update: if isAdmin() && id in ['site', 'draft'] && isValidSiteText(request.resource.data);
       allow delete: if false;
     }
 

@@ -1,4 +1,5 @@
-import { getOne } from "@/lib/content";
+import { draftMode } from "next/headers";
+import { getOne, getOneFresh } from "@/lib/content";
 
 // Site look, edited in the CMS under "Theme". Every option is curated, and
 // anything missing or unexpected falls back to the default.
@@ -68,10 +69,23 @@ function readableAccent(hex: string, paper: string) {
   return color;
 }
 
+export async function isPreview() {
+  try {
+    return (await draftMode()).isEnabled;
+  } catch {
+    return false;
+  }
+}
+
 // Reads a settings document, falling back to {} on any error so a missing
-// document or a rules problem can never break the site.
+// document or a rules problem can never break the site. In preview, the
+// "draft" document is read fresh; otherwise the cached live "site" document.
 async function readSettings<T>(collection: string): Promise<Partial<T>> {
   try {
+    if (await isPreview()) {
+      const draft = await getOneFresh<Partial<T>>(collection, "draft");
+      if (draft) return draft;
+    }
     return (await getOne<Partial<T>>(collection, "site")) ?? {};
   } catch (e) {
     console.error(`Could not read ${collection}/site, using defaults`, e);
