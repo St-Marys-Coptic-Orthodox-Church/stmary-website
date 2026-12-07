@@ -20,7 +20,7 @@ export function DayField({ value, setValue, property, error, showError, disabled
                     className="h-10 w-48 rounded border border-surface-300 bg-transparent px-3 text-sm"
                 />
                 {value && !disabled && (
-                    <button type="button" className="text-sm underline" onClick={() => setValue(null)}>
+                    <button type="button" className="text-sm underline pointer-coarse:min-h-11 pointer-coarse:px-2" onClick={() => setValue(null)}>
                         Clear
                     </button>
                 )}
