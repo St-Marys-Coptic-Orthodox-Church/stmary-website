@@ -13,7 +13,8 @@ rules_version = '2';
 //   Written only by the one-off migration (admin credentials bypass rules).
 //
 // Admins are the verified Google accounts whose lowercase email has a
-// document in the Firestore `admins` collection (see firestore.rules).
+// document in the Firestore `admins` collection with role 'admin' (or no
+// role, for docs that predate roles). See firestore.rules.
 //
 // ===============================================================
 
@@ -36,9 +37,13 @@ service firebase.storage {
         : '';
     }
 
+    // A CMS admin with the 'admin' role. Clergy and servants (directory roles)
+    // can't change the public website's files. An admin doc with no role
+    // predates roles and counts as 'admin'.
     function isAdmin() {
       return myEmail() != ''
-        && firestore.exists(/databases/(default)/documents/admins/$(myEmail()));
+        && firestore.exists(/databases/(default)/documents/admins/$(myEmail()))
+        && firestore.get(/databases/(default)/documents/admins/$(myEmail())).data.get('role', 'admin') == 'admin';
     }
 
     // A JPEG, PNG, WebP or GIF image no larger than 10 MB. SVG is refused: it
