@@ -143,7 +143,10 @@ function onFamilyPreSave({ values, previousValues, context }: EntityOnPreSavePro
         const old = p.id ? before.get(p.id) : undefined;
         const person: Person = { ...p, id: p.id || uid() };
         if (!old && !person.status) person.status = "active";
-        if (person.status && (!old || old.status !== person.status)) {
+        // Also skip when the history already ends with this status, so a save
+        // without previous values can never add duplicates.
+        const last = person.statusHistory?.[person.statusHistory.length - 1];
+        if (person.status && (!old || old.status !== person.status) && last?.status !== person.status) {
             person.statusHistory = [...(person.statusHistory ?? []), { status: person.status, date }];
         }
         return person;
