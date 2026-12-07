@@ -83,6 +83,7 @@ rules_version = '2';
 //   - headingFont: 'newsreader' | 'lora' | 'garamond' | 'plex' (optional)
 //   - bodyFont: 'plex' | 'source-sans' | 'noto-sans' (optional)
 //   - textSize: 'normal' | 'large' (optional)
+//   - tabIcon: string URL (optional) - browser tab icon; blank = Coptic cross
 //
 // Collection: siteText     (ID: 'site' = live, 'draft' = previewable draft) - wording; blank = default
 //   - heroLocation, heroTitle, visitTitle and the page subtitles: strings (<=200)
@@ -309,13 +310,14 @@ service cloud.firestore {
     }
 
     function isValidTheme(d) {
-      return hasOnlyAllowedFields(d, ['accentColor', 'surface', 'headingFont', 'bodyFont', 'textSize'])
+      return hasOnlyAllowedFields(d, ['accentColor', 'surface', 'headingFont', 'bodyFont', 'textSize', 'tabIcon'])
         && (!('accentColor' in d) || d.accentColor == null || d.accentColor == ''
             || (d.accentColor is string && d.accentColor.matches('^#[0-9a-fA-F]{6}$')))
         && optEnum(d, 'surface', ['warm', 'white', 'stone'])
         && optEnum(d, 'headingFont', ['newsreader', 'lora', 'garamond', 'plex'])
         && optEnum(d, 'bodyFont', ['plex', 'source-sans', 'noto-sans'])
-        && optEnum(d, 'textSize', ['normal', 'large']);
+        && optEnum(d, 'textSize', ['normal', 'large'])
+        && optUrl(d, 'tabIcon');
     }
 
     function isValidSiteText(d) {

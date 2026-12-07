@@ -36,11 +36,16 @@ const fontVariables = [plex, plexArabic, newsreader, naskh, lora, garamond, sour
   .map((f) => f.variable)
   .join(" ");
 
-export const metadata: Metadata = {
-  title: "St. Mary's Coptic Orthodox Church – Palatine, IL",
-  description:
-    "St. Mary's Coptic Orthodox Church in Palatine, Illinois. Service times, live streams, sermons and articles in English and Arabic.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const theme = await getTheme();
+  return {
+    title: "St. Mary's Coptic Orthodox Church – Palatine, IL",
+    description:
+      "St. Mary's Coptic Orthodox Church in Palatine, Illinois. Service times, live streams, sermons and articles in English and Arabic.",
+    // Set in the CMS under Theme; defaults to the Coptic cross in the accent color.
+    icons: { icon: theme.tabIcon },
+  };
+}
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const [settings, theme, preview] = await Promise.all([getSiteSettings(), getTheme(), isPreview()]);

@@ -6,7 +6,7 @@ rules_version = '2';
 //
 // images/{folder}/{file}
 //   Images uploaded through the FireCMS admin (cms/). Folders: events,
-//   sermons, articles, staff, gallery. Shown on the public website.
+//   sermons, articles, staff, gallery, site (tab icon). Shown on the public website.
 //
 // archive/{type}/{file}
 //   Sermon audio and article PDFs/images copied from the old website.
@@ -57,7 +57,7 @@ service firebase.storage {
     match /images/{folder}/{file} {
       allow read: if true;
       allow create, update: if isAdmin()
-        && folder in ['events', 'sermons', 'articles', 'staff', 'gallery']
+        && folder in ['events', 'sermons', 'articles', 'staff', 'gallery', 'site']
         && isValidImageUpload();
       allow delete: if isAdmin();
     }
