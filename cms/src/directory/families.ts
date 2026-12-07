@@ -5,7 +5,8 @@ import { DayField } from "./DayField";
 import { addressLine, DAY_PATTERN, emailOf, familyName, today, uid } from "./helpers";
 import { levelsView } from "./LevelsView";
 import { PersonField } from "./PersonField";
-import type { Household, Person, Status, Visit } from "./types";
+import { FamilyField, FamilyPreview } from "./FamilyField";
+import type { Household, Person, Status, Task, Visit } from "./types";
 import { COLLECTIONS, RANKS, VISIT_TYPES } from "./types";
 
 // Families, people and tasks. Field names and stored values match the old
@@ -275,7 +276,58 @@ function familiesCollection(role: Role): EntityCollection {
     }) as EntityCollection;
 }
 
+/**
+ * Shared follow-ups (directoryTasks), for clergy and admins. Who added a task
+ * and when, and who finished it and when, are filled in on save, as the old
+ * app's Follow-ups panel did.
+ */
+const tasksCollection = buildCollection<Omit<Task, "id">>({
+    id: "directoryTasks",
+    path: COLLECTIONS.tasks,
+    name: "Follow-ups",
+    singularName: "Follow-up",
+    description: "Things to remember to do, optionally for one family. Private to clergy and admins.",
+    icon: "Checklist",
+    group: "Directory",
+    callbacks: {
+        onPreSave({ values, previousValues, status, context }) {
+            const me = emailOf(context.authController.user);
+            const next = { ...values };
+            if (status !== "existing") {
+                next.createdAt = today();
+                next.by = me;
+            }
+            const wasDone = status === "existing" && Boolean(previousValues?.done);
+            if (next.done && !wasDone) {
+                next.doneAt = today();
+                next.doneBy = me;
+            } else if (!next.done && wasDone) {
+                next.doneAt = "";
+                next.doneBy = "";
+            }
+            return next;
+        }
+    },
+    properties: {
+        text: { name: "What needs to be done", dataType: "string", multiline: true, validation: { required: true, max: 500 } },
+        hid: {
+            name: "Family",
+            description: "Optional.",
+            dataType: "string",
+            Field: FamilyField,
+            Preview: FamilyPreview
+        },
+        due: dayProperty("Due"),
+        done: { name: "Done", dataType: "boolean" },
+        doneAt: { name: "Done on", dataType: "string", readOnly: true },
+        doneBy: { name: "Done by", dataType: "string", readOnly: true },
+        createdAt: { name: "Added on", dataType: "string", readOnly: true },
+        by: { name: "Added by", dataType: "string", readOnly: true }
+    }
+});
+
 /** Families, people and tasks, for the given role. */
 export function familiesCollections(role: Role): EntityCollection[] {
-    return [familiesCollection(role)];
+    const clergy = role === "admin" || role === "clergy";
+    return [familiesCollection(role), ...(clergy ? [tasksCollection as EntityCollection] : [])];
 }
