@@ -29,12 +29,22 @@ export const VISIT_TYPES = ["Home visit", "Communion", "Hospital", "Phone call",
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const TIER_KEYS = ["tier", "tierDate", "tierHistory"];
 
+// The family name saved on each household: the head's last name, else the
+// first current member's. Same rule as familyNameOf in lib/members/logic.ts and
+// cms/src/directory/people.ts.
+export function familyNameOf(people) {
+  const ps = people ?? [];
+  const current = (p) => p && p.status !== "reposed" && p.status !== "moved";
+  const head = ps.find((p) => p?.relation === "head" && current(p)) ?? ps.find(current) ?? ps[0];
+  return head?.last || "Family";
+}
+
 // Fields each collection may hold, from firestore.rules. Anything else in the
 // backup is dropped (and reported), because one unknown field makes every
 // later save of that document fail the rules.
 const ALLOWED = {
   households: ["street", "city", "state", "zip", "lat", "lng", "geoPrecision", "archived", "unlisted",
-    "people", "createdAt", "updatedAt", "updatedBy"],
+    "people", "createdAt", "updatedAt", "updatedBy", "familyName"],
   visits: ["date", "type", "personId", "notes", "followUp", "followUpDate", "done", "loggedBy"],
   directoryTasks: ["text", "due", "hid", "done", "doneAt", "doneBy", "by", "createdAt"],
   directoryIntake: ["household", "people", "status", "source", "receivedAt", "jotformId", "uid", "resolvedAt", "hid", "note"],
@@ -130,6 +140,7 @@ export function planImport(backup, { loggedBy }) {
 
     const data = pick(h, ALLOWED.households, where, (m) => { if (!m.endsWith('"visits"')) warn(m); });
     data.people = people;
+    data.familyName = familyNameOf(people);
     for (const k of ["lat", "lng"]) if (k in data) data[k] = toNumberOrNull(data[k]);
     writes.push({ path: where, data });
     counts.households++;

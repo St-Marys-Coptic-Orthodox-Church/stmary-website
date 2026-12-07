@@ -106,6 +106,10 @@ describe("households", () => {
     }, { merge: true }));
   });
 
+  test("a family can carry its saved family name", async () => {
+    await assertSucceeds(setDoc(doc(db("servant"), "households", "h1"), { street: "x", familyName: "Sample", people: [] }));
+  });
+
   test("unknown fields are refused", async () => {
     await assertFails(setDoc(doc(db("admin"), "households", "h1"), { street: "x", tier: "Steady" }));
   });

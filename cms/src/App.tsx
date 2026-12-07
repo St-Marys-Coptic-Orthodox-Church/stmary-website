@@ -45,7 +45,9 @@ import {
 } from "./collections/content";
 
 import { firebaseConfig } from "./firebase_config";
+import { useEmulatorsIfAsked } from "./emulators";
 import { canEditWebsite, fetchRole } from "./roles";
+import { familySearchControllerBuilder } from "./directory/familySearch";
 
 /**
  * Whether firebase_config.ts holds a real project's config, or still the placeholders the
@@ -86,6 +88,7 @@ function App() {
     } = useInitialiseFirebase({
         firebaseConfig
     });
+    useEmulatorsIfAsked(firebaseApp);
 
     // Only people listed in the `admins` collection (doc ID = lowercase email)
     // may open the CMS. Firestore rules enforce the same list for every write.
@@ -145,8 +148,10 @@ function App() {
     const userConfigPersistence = useBuildLocalConfigurationPersistence();
 
     // Delegate used for fetching and saving data in Firestore
+    // Text search only for Families, by anyone's name in the family.
     const firestoreDelegate = useFirestoreDelegate({
-        firebaseApp
+        firebaseApp,
+        textSearchControllerBuilder: familySearchControllerBuilder
     });
 
     // Controller used for saving and fetching files in storage

@@ -20,6 +20,7 @@ import {
   normalizeName,
   ownerUid,
   type StoredHousehold,
+  familyNameOf,
 } from "@/lib/members/logic";
 import { afterSignIn, safeNext } from "@/lib/members/paths";
 
@@ -172,6 +173,15 @@ describe("suggesting a person by name", () => {
     expect(matches).toHaveLength(2);
     expect(findNameMatches(one(family()), { first: "", last: "Testfamily" }, ON)).toEqual([]);
     expect(findNameMatches(one(family()), "", ON)).toEqual([]);
+  });
+});
+
+describe("family name", () => {
+  test("is the head's last name, else the first current member's", () => {
+    expect(familyNameOf([{ id: "a", first: "K", last: "Kid", relation: "son" }, { id: "b", first: "H", last: "Head", relation: "head" }])).toBe("Head");
+    expect(familyNameOf([{ id: "a", last: "Gone", relation: "head", status: "moved" }, { id: "b", last: "Here", relation: "son" }])).toBe("Here");
+    expect(familyNameOf([{ id: "a", last: "Only", relation: "head", status: "reposed" }])).toBe("Only");
+    expect(familyNameOf([])).toBe("Family");
   });
 });
 

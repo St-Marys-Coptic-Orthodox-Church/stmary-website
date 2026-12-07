@@ -42,6 +42,7 @@ import {
   type MemberFamily,
   type StoredHousehold,
   type StoredPerson,
+  familyNameOf,
 } from "./logic";
 
 export const C = {
@@ -177,7 +178,7 @@ export async function linkOnSignIn(db: Firestore, actor: Actor, name = ""): Prom
     const person = household.people?.find((p) => p.id === personId);
     if (!person || person.uid || normalizeEmail(person.email) !== actor.email) return false;
     const people = household.people!.map((p) => (p.id === personId ? { ...p, uid: actor.uid } : p));
-    tx.update(ref, { people, ...ownerIfNone(household, actor.uid), ...stamp(actor.email) });
+    tx.update(ref, { people, familyName: familyNameOf(people), ...ownerIfNone(household, actor.uid), ...stamp(actor.email) });
     tx.set(linkRef, { hid, personId, at: Timestamp.now() });
     logEvent(tx, db, { type: "linked", actor, hid, person });
     logChange(tx, db, { hid, actor, action: "link", changes: [{ personId, field: "uid", from: "", to: "linked by email" }] });
@@ -211,6 +212,7 @@ export async function undoLink(db: Firestore, eventId: string, clergyEmail: stri
       });
       tx.update(ref, {
         people,
+        familyName: familyNameOf(people),
         ...(household.ownerUid === event.uid ? { ownerUid: FieldValue.delete() } : {}),
         ...stamp(clergyEmail),
       });
@@ -314,7 +316,7 @@ export async function updateFamily(db: Firestore, actor: Actor, edit: unknown): 
     const { hid, ref, household } = await requireLinkTx(db, tx, actor.uid);
     const result = applyFamilyEdit(household, actor.uid, edit);
     if (result.changes.length === 0) return memberView(household, actor.uid);
-    tx.update(ref, { ...result.address, people: result.people, ...stamp(actor.email) });
+    tx.update(ref, { ...result.address, people: result.people, familyName: familyNameOf(result.people), ...stamp(actor.email) });
     logChange(tx, db, { hid, actor, action: "edit", changes: result.changes });
     return memberView({ ...household, ...result.address, people: result.people }, actor.uid);
   });
@@ -468,7 +470,7 @@ export async function acceptInvite(
 
     // With no owner (say, clergy unlinked them), the head or spouse can be claimed directly.
     const { people, person, change } = joinPeople(household, actor, choice, !ownerUid(household));
-    tx.update(ref, { people, ...ownerIfNone(household, actor.uid), ...stamp(actor.email) });
+    tx.update(ref, { people, familyName: familyNameOf(people), ...ownerIfNone(household, actor.uid), ...stamp(actor.email) });
     tx.set(linkRef, { hid: invite.hid, personId: person.id, at: Timestamp.now() });
     tx.update(inviteRef, used);
     logEvent(tx, db, { type: "joined-invite", actor, hid: invite.hid, person });
@@ -625,7 +627,7 @@ export async function decideJoinRequest(
             requester.email,
           );
     const { people, person, change } = joinPeople(household, requester, { personId: decision.personId, addPerson });
-    tx.update(ref, { people, ...stamp(actor.email) });
+    tx.update(ref, { people, familyName: familyNameOf(people), ...stamp(actor.email) });
     tx.set(linkRef, { hid, personId: person.id, at: Timestamp.now() });
     tx.update(requestRef, { status: "approved", personId: person.id, ...decided });
     logEvent(tx, db, { type: "joined-request", actor: requester, hid, person, by: actor.email });
@@ -694,7 +696,7 @@ function approveTransferTx(
   },
 ) {
   const { people, person, change } = joinPeople(t.household, t.requester, { personId: t.personId }, true);
-  tx.update(t.ref, { people, ownerUid: t.requester.uid, ...stamp(t.owner.email) });
+  tx.update(t.ref, { people, familyName: familyNameOf(people), ownerUid: t.requester.uid, ...stamp(t.owner.email) });
   tx.set(db.collection(C.links).doc(t.requester.uid), { hid: t.hid, personId: person.id, at: Timestamp.now() });
   logEvent(tx, db, { type: "owner-transfer", actor: t.requester, hid: t.hid, person, by: t.owner.email });
   logChange(tx, db, {
@@ -855,7 +857,7 @@ async function settleNameMatchTx(
     });
   } else {
     const { people, person: linked, change } = joinPeople(household, requester, { personId: person.id }, !s.byOwner);
-    tx.update(s.ref, { people, ...ownerIfNone(household, requester.uid), ...stamp(s.decider.email) });
+    tx.update(s.ref, { people, familyName: familyNameOf(people), ...ownerIfNone(household, requester.uid), ...stamp(s.decider.email) });
     tx.set(linkRef, { hid, personId: linked.id, at: Timestamp.now() });
     logEvent(tx, db, { type: "joined-name-match", actor: requester, hid, person: linked, by: s.decider.email });
     logChange(tx, db, { hid, actor: s.decider, action: "approve-name-match", changes: [change] });

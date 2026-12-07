@@ -18,7 +18,7 @@ import { useAuthController } from "@firecms/core";
 import type { HealthMark, Household, Intake, PastoralLevels, Tier } from "../types";
 import { COLLECTIONS } from "../types";
 import { healthDocId } from "../health";
-import { isoDay } from "../people";
+import { familyNameOf, isoDay } from "../people";
 import { householdFromIntake, mergeIntake } from "../matching";
 
 // The default app is created (and re-created) by useInitialiseFirebase, so
@@ -67,8 +67,11 @@ export async function patchHouseholds(hids: string[], email: string,
             if (!snap.exists()) throw new Error("That family no longer exists.");
             hs[hid] = { ...snap.data(), id: hid } as Household;
         }
-        for (const [hid, patch] of Object.entries(fn(hs)))
-            tx.update(doc(db(), COLLECTIONS.households, hid), { ...clean(patch), ...stamp(email) });
+        for (const [hid, patch] of Object.entries(fn(hs))) {
+            // Keep the saved family name in step whenever the people change.
+            const named = patch.people ? { familyName: familyNameOf(patch.people) } : {};
+            tx.update(doc(db(), COLLECTIONS.households, hid), { ...clean(patch), ...named, ...stamp(email) });
+        }
     });
 }
 
@@ -78,7 +81,7 @@ export const patchHousehold = (hid: string, email: string, fn: (h: Household) =>
 /** A new household; returns its id. */
 export async function createHousehold(h: Omit<Household, "id">, email: string): Promise<string> {
     const ref = doc(collection(db(), COLLECTIONS.households));
-    await setDoc(ref, { ...clean(h), createdAt: serverTimestamp(), ...stamp(email) });
+    await setDoc(ref, { ...clean(h), familyName: familyNameOf(h.people), createdAt: serverTimestamp(), ...stamp(email) });
     return ref.id;
 }
 
@@ -93,7 +96,8 @@ export async function setHealthMark(key: string, mark: Omit<HealthMark, "key" | 
 export async function intakeAdd(d: Intake, email: string): Promise<string> {
     const ref = doc(collection(db(), COLLECTIONS.households));
     const batch = writeBatch(db());
-    batch.set(ref, { ...clean(householdFromIntake(d)), createdAt: serverTimestamp(), ...stamp(email) });
+    const h = householdFromIntake(d);
+    batch.set(ref, { ...clean(h), familyName: familyNameOf(h.people), createdAt: serverTimestamp(), ...stamp(email) });
     batch.update(doc(db(), COLLECTIONS.intake, d.id), { status: "added", hid: ref.id, resolvedAt: new Date().toISOString() });
     await batch.commit();
     return ref.id;
@@ -110,6 +114,7 @@ export async function intakeMerge(d: Intake, hid: string, email: string): Promis
         added = r.added.length;
         tx.update(href, {
             people: JSON.parse(JSON.stringify(r.people)),
+            familyName: familyNameOf(r.people),
             ...(r.ownerUid ? { ownerUid: r.ownerUid } : {}),
             ...stamp(email)
         });
