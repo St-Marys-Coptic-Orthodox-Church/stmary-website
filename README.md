@@ -103,7 +103,9 @@ Parish members sign in on the website (`/sign-in`) with Google or an emailed lin
 - **Log:** every change is logged in `memberChanges`, plus `updatedAt` and `updatedBy` on the household.
 - **Adults only:** a person is an adult at 18, going by birth date. Without one, only heads, spouses, parents and grandparents count as adults.
 - **Not cached:** member pages and endpoints are `force-dynamic` and send `Cache-Control: private, no-store`.
-- **Clergy endpoint:** `GET /api/member/clergy` lists recent link, join and ownership notices, and name matches waiting in families with no owner. `POST { undo: id }` undoes a link or join, `POST { transfer: { hid, personId } }` makes another linked member the owner, for when the owner moved away, reposed, or stopped responding, and `POST { nameMatch: { id, approve } }` decides a name match for a family with no owner (approved, the member links and becomes the owner). All take a clergy or admin ID token, for the CMS to call later. In the CMS itself, the rules let only clergy and admins change `ownerUid`.
+- **Families with no owner:** a family nobody has signed in to yet has no owner, and undoing the owner's link (or the owner reposing) leaves one without. Join requests, transfer requests and name matches for such a family go to clergy instead, with the same rules the owner follows; approved, the member links and becomes the owner. Once the family has an owner again, the owner decides.
+- **Clergy endpoint:** `GET /api/member/clergy` lists recent link, join and ownership notices, plus the name matches, join requests and transfer requests waiting in families with no owner. `POST { undo: id }` undoes a link or join, `POST { transfer: { hid, personId } }` makes another linked member the owner, for when the owner moved away, reposed, or stopped responding, `POST { nameMatch: { id, approve } }` decides a name match, `POST { joinRequest: { id, approve, personId?, relation? } }` decides a join request (link them to a listed adult, or add them with a relation), and `POST { transferRequest: { id, approve } }` decides a transfer request. All take a clergy or admin ID token, and answer the CMS's origins (CORS, in `lib/admin.ts`). In the CMS itself, the rules let only clergy and admins change `ownerUid`.
+- **In the CMS (clergy and admins only; servants see none of it):** Directory > **Member activity** has two tabs. *Needs a decision* lists what's waiting in families with no owner, with Approve and Decline. *Recent links* lists who linked to which family, how (email, invite, join request, name match, transfer) and when, with Undo where it applies. Each family also has a **Website accounts** tab: who has linked an account, who the owner is, and **Transfer ownership** to another linked, current member. Both call the clergy endpoint with the signed-in user's ID token; the code is in `cms/src/directory/memberActivity.ts`, `MemberActivityView.tsx` and `AccountsView.tsx`.
 
 **Running it locally:** member sign-in refuses to start outside App Hosting unless the emulators are set. That way a local run can never touch the real directory.
 
@@ -112,6 +114,16 @@ npx firebase-tools emulators:start --only firestore,auth --project demo-stmary-r
 FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 \
 NEXT_PUBLIC_MEMBER_PROJECT_ID=demo-stmary-rules NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 \
 npm run dev
+```
+
+To try the CMS screens locally, run the emulators with the CMS's project, so the website can verify the CMS's emulator sign-in, and point the CMS at the local site. `VITE_SITE_URL` is only read with the emulators on; a production build always calls the live site.
+
+```bash
+npx firebase-tools emulators:start --only firestore,auth --project stmary-website
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 \
+NEXT_PUBLIC_MEMBER_PROJECT_ID=stmary-website NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 \
+npm run dev
+cd cms && VITE_USE_EMULATORS=true VITE_SITE_URL=http://localhost:3000 npm run dev   # on http://localhost:5173
 ```
 
 **Tests:** `npm test` runs the unit tests, and `npm run test:members` adds the emulator tests. `npm run test:rules` runs the Firestore rules tests.

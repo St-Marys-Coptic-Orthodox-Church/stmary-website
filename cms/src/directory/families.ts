@@ -3,6 +3,7 @@ import type { EntityCollection, EntityOnPreSaveProps } from "@firecms/core";
 import type { Role } from "../roles";
 import { DayField } from "./DayField";
 import { addressLine, DAY_PATTERN, emailOf, familyName, today, uid } from "./helpers";
+import { accountsView } from "./AccountsView";
 import { levelsView } from "./LevelsView";
 import { familyNameOf } from "./people";
 import { PersonField } from "./PersonField";
@@ -23,7 +24,7 @@ type HouseholdDoc = Omit<Household, "id"> & {
     familyName?: string;
 };
 
-const relationEnum = {
+export const relationEnum: Record<string, string> = {
     head: "Head of household",
     spouse: "Spouse",
     son: "Son",
@@ -234,7 +235,7 @@ function familiesCollection(role: Role): EntityCollection {
         callbacks: { onPreSave: onFamilyPreSave },
         // Servants never get the pastoral parts, so the CMS never asks for them.
         subcollections: clergy ? [visitsCollection() as EntityCollection] : undefined,
-        entityViews: clergy ? [levelsView] : undefined,
+        entityViews: clergy ? [levelsView, accountsView] : undefined,
         // Cards, page titles and links show the family name, not the address.
         titleProperty: "familyName",
         // Search finds a family by anyone's name in it (see familySearch.ts).
