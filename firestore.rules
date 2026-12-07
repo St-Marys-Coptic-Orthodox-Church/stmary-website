@@ -122,6 +122,8 @@ rules_version = '2';
 //     gradeOverride, reposeDate, uid (linked member account, optional).
 //     Rules cannot loop, so items are not checked one by one.
 //   - createdAt, updatedAt: timestamp (optional); updatedBy: string (optional)
+//   - familyName: string (optional, <=200) - the head's last name, saved by every
+//     writer so titles and cards can show it (see familyNameOf)
 //   - ownerUid: string (optional, <=128) - the member account that owns the
 //     family on the website: the first member to link, or whoever ownership
 //     passed to. Set by the website's server; in the CMS only clergy and
@@ -501,7 +503,7 @@ service cloud.firestore {
     function isValidHousehold(d) {
       return hasOnlyAllowedFields(d, ['street', 'city', 'state', 'zip', 'lat', 'lng',
           'geoPrecision', 'archived', 'unlisted', 'people', 'createdAt', 'updatedAt', 'updatedBy',
-          'ownerUid'])
+          'ownerUid', 'familyName'])
         && optStr(d, 'street', 300)
         && optStr(d, 'city', 100)
         && optStr(d, 'state', 50)
@@ -515,7 +517,8 @@ service cloud.firestore {
         && optTimestamp(d, 'createdAt')
         && optTimestamp(d, 'updatedAt')
         && optStr(d, 'updatedBy', 200)
-        && optStr(d, 'ownerUid', 128);
+        && optStr(d, 'ownerUid', 128)
+        && optStr(d, 'familyName', 200);
     }
 
     // A family's website owner changes only through clergy or admins (or the
