@@ -28,7 +28,7 @@ import {
     useInitialiseFirebase,
 } from "@firecms/firebase";
 import { CenteredView } from "@firecms/ui";
-import { doc, getDoc, getFirestore } from "firebase/firestore";
+import type { EntityCollectionsBuilder } from "@firecms/core";
 import { adminsCollection } from "./collections/admins";
 import { siteTextCollection, themeCollection } from "./collections/appearance";
 import {
@@ -44,6 +44,7 @@ import {
 } from "./collections/content";
 
 import { firebaseConfig } from "./firebase_config";
+import { canEditWebsite, fetchRole } from "./roles";
 
 /**
  * Whether firebase_config.ts holds a real project's config, or still the placeholders the
@@ -91,15 +92,16 @@ function App() {
         const email = user?.email?.toLowerCase();
         if (!email || !firebaseApp) return false;
         try {
-            const snapshot = await getDoc(doc(getFirestore(firebaseApp), "admins", email));
-            if (snapshot.exists()) return true;
+            if (await fetchRole(firebaseApp, email)) return true;
         } catch (e) {
             console.warn("Admin check failed", e);
         }
         throw Error(`${email} is not allowed to edit this site. Ask an admin to add you.`);
     }, [firebaseApp]);
 
-    const collections = useMemo(() => [
+    // What each person sees depends on their role. Website content and the
+    // admin list are for admins only; the rules refuse anyone else anyway.
+    const websiteCollections = useMemo(() => [
         announcementsCollection,
         eventsCollection,
         sermonsCollection,
@@ -113,6 +115,12 @@ function App() {
         settingsCollection,
         adminsCollection
     ], []);
+
+    const collections: EntityCollectionsBuilder = useCallback(async ({ user }) => {
+        if (!firebaseApp) return [];
+        const role = await fetchRole(firebaseApp, user?.email).catch(() => null);
+        return canEditWebsite(role) ? websiteCollections : [];
+    }, [firebaseApp, websiteCollections]);
 
     // Controller used to manage the dark or light color mode
     const modeController = useBuildModeController();
