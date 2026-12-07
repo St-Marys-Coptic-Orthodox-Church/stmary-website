@@ -467,6 +467,13 @@ describe.skipIf(!running)("member store on the emulators", () => {
         people: [{ first: " peter ", last: "SAMPLE", relation: "head", dob: "2003-03-03" }],
       });
       expect(await nameMatch(peter.uid)).toMatchObject({ status: "pending", personId: "f3", source: "onboarding" });
+
+      // Approved, the family form is closed, so clergy can't link the account to a second family.
+      await decideNameMatch(db, father, peter.uid, true);
+      const [intake] = (await db.collection(C.intake).where("uid", "==", peter.uid).get()).docs;
+      expect(intake.data()).toMatchObject({ status: "merged", hid: "hs1" });
+      expect(intake.get("note")).toContain("Peter Sample");
+      expect(await onboardingState(db, peter.uid)).toMatchObject({ pendingIntake: false, pendingNameMatch: false });
     });
 
     test("the requester's view is the same whether or not anyone matched", async () => {

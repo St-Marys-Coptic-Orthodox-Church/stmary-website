@@ -824,6 +824,9 @@ async function settleNameMatchTx(
   const { request, hid, household } = s;
   const linkRef = db.collection(C.links).doc(request.uid);
   const alreadyLinked = (await tx.get(linkRef)).exists;
+  // A family form the requester sent meanwhile, so clergy don't approve it
+  // too and link the same account to a second family.
+  const intakes = s.approve ? (await tx.get(db.collection(C.intake).where("uid", "==", request.uid))).docs : [];
   const decided = { decidedAt: Timestamp.now(), decidedBy: s.decider.email };
   if (!s.approve) {
     tx.update(s.requestRef, {
@@ -855,6 +858,15 @@ async function settleNameMatchTx(
     tx.set(linkRef, { hid, personId: linked.id, at: Timestamp.now() });
     logEvent(tx, db, { type: "joined-name-match", actor: requester, hid, person: linked, by: s.decider.email });
     logChange(tx, db, { hid, actor: s.decider, action: "approve-name-match", changes: [change] });
+  }
+  for (const intake of intakes) {
+    if (intake.get("status") !== "pending") continue;
+    tx.update(intake.ref, {
+      status: "merged",
+      hid,
+      resolvedAt: new Date().toISOString(),
+      note: `Linked on the website to ${displayName(person)}, confirmed by name by ${s.decider.email}. Add anyone else on this form by hand.`,
+    });
   }
   tx.update(s.requestRef, { status: "approved", ...decided });
   return "approved";
