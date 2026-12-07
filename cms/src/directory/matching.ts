@@ -1,0 +1,80 @@
+/**
+ * Matching intake entries to families already in the directory, and building
+ * what to save when an entry is added or merged. Ported from the old app's
+ * samePerson, findMatch, intakeNew and intakeMerge.
+ */
+import type { Household, Intake, Person } from "./types";
+import { headOf, live, newId, norm } from "./people";
+import { zipLL } from "./geo";
+
+const dig = (x: unknown) => String(x || "").replace(/\D/g, "").slice(-10);
+
+/** Same name, or same birthday with the same first name, phone or email. */
+export function samePerson(a: Person, b: Person): boolean {
+    return norm(a.first + " " + a.last) === norm(b.first + " " + b.last)
+        || (!!a.dob && a.dob === b.dob && (norm(a.first) === norm(b.first)
+            || (!!dig(a.phone) && dig(a.phone) === dig(b.phone))
+            || (!!a.email && norm(a.email) === norm(b.email))));
+}
+
+/**
+ * The family an intake entry most likely belongs to: one that has a matching
+ * person, else one at the same street (and ZIP), else one whose head has the
+ * same last name in the same ZIP.
+ */
+export function findMatch(d: Intake, households: Household[]): Household | null {
+    const hs = households.filter(h => !h.archived);
+    for (const h of hs) if ((d.people || []).some(p => (h.people || []).some(q => samePerson(p, q)))) return h;
+    const st = norm(d.household?.street), zip = norm(d.household?.zip);
+    const last = norm(((d.people || [])[0] || {}).last);
+    for (const h of hs) if (st && norm(h.street) === st && (!zip || norm(h.zip) === zip)) return h;
+    for (const h of hs) if (last && norm(headOf(h).last) === last && zip && norm(h.zip) === zip) return h;
+    return null;
+}
+
+/**
+ * The entry's people, with the member account (`uid`) of whoever sent it kept on
+ * the person it belongs to: anyone who already carries it, else the head, else
+ * the first person.
+ */
+export function intakePeople(d: Intake): Person[] {
+    const people = (d.people || []).map(p => ({ ...p, id: p.id || newId() }));
+    if (!d.uid || people.some(p => p.uid === d.uid)) return people;
+    const i = Math.max(0, people.findIndex(p => p.relation === "head"));
+    if (people[i] && !people[i].uid) people[i] = { ...people[i], uid: d.uid };
+    return people;
+}
+
+const HOUSEHOLD_FIELDS = ["street", "city", "state", "zip", "lat", "lng", "geoPrecision", "unlisted"] as const;
+
+/** A new family from an intake entry (without an id), with map coordinates filled from the ZIP. */
+export function householdFromIntake(d: Intake): Omit<Household, "id"> {
+    const src = (d.household || {}) as Record<string, unknown>;
+    const h: Record<string, unknown> = {};
+    for (const f of HOUSEHOLD_FIELDS) if (src[f] !== undefined && src[f] !== "") h[f] = src[f];
+    const ll = zipLL(h.zip, h.lat, h.lng);
+    h.lat = ll.lat;
+    h.lng = ll.lng;
+    if (ll.geoPrecision) h.geoPrecision = ll.geoPrecision;
+    else if (ll.lat === null) delete h.geoPrecision;
+    return { ...h, unlisted: !!h.unlisted, archived: false, people: intakePeople(d) } as Omit<Household, "id">;
+}
+
+/**
+ * The family's people after merging an entry into it: people not already there
+ * are added (a second head becomes "other"), and the sender's account is linked
+ * to the matching person who is already there, if they have none.
+ */
+export function mergeIntake(h: Household, d: Intake): { people: Person[]; added: Person[] } {
+    const existing = h.people || [];
+    const incoming = intakePeople(d);
+    const hasHead = existing.some(p => p.relation === "head" && live(p));
+    const added = incoming
+        .filter(p => !existing.some(q => samePerson(p, q)))
+        .map(p => p.relation === "head" && hasHead ? { ...p, relation: "other" as const } : p);
+    const people = existing.map(q => {
+        const match = incoming.find(p => p.uid && samePerson(p, q));
+        return match && !q.uid ? { ...q, uid: match.uid } : q;
+    });
+    return { people: [...people, ...added], added };
+}
