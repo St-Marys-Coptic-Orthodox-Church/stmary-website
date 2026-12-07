@@ -4,6 +4,7 @@ import type { Role } from "../roles";
 import { canSeePastoral } from "../roles";
 import { HealthView } from "./tools/HealthView";
 import { IntakeView } from "./tools/IntakeView";
+import { MapView } from "./tools/MapView";
 
 const GROUP = "Directory";
 
@@ -21,6 +22,13 @@ export function toolViews(role: Role): CMSView[] {
         icon: "health_and_safety",
         group: GROUP,
         view: <HealthView clergy={clergy}/>
+    }, {
+        path: "directory/map",
+        name: "Map and nearby",
+        description: "Families on a map, and who lives near whom",
+        icon: "map",
+        group: GROUP,
+        view: <MapView clergy={clergy}/>
     }];
     if (clergy) views.push({
         path: "directory/intake",
