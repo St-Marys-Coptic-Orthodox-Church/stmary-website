@@ -63,8 +63,8 @@ describe("calling the clergy endpoint", () => {
 
 describe("notices", () => {
     test("say how the account was linked", () => {
-        expect(["linked", "joined-invite", "joined-request", "joined-name-match", "owner-transfer", "owner-by-clergy"].map(howLinked))
-            .toEqual(["Email", "Invite", "Join request", "Name match", "Transfer", "Ownership set by clergy"]);
+        expect(["linked", "linked-intake", "joined-invite", "joined-request", "joined-name-match", "owner-transfer", "owner-by-clergy"].map(howLinked))
+            .toEqual(["Email", "Sign-up approved", "Invite", "Join request", "Name match", "Transfer", "Ownership set by clergy"]);
         expect(howLinked("something-new")).toBe("something-new");
     });
 

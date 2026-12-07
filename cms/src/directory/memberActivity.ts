@@ -133,6 +133,7 @@ export async function callClergy<T>(
 export function howLinked(type: string): string {
     switch (type) {
         case "linked": return "Email";
+        case "linked-intake": return "Sign-up approved";
         case "joined-invite": return "Invite";
         case "joined-request": return "Join request";
         case "joined-name-match": return "Name match";
