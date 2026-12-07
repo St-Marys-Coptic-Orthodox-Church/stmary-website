@@ -3,8 +3,9 @@ import type { EntityCollection, EntityOnPreSaveProps } from "@firecms/core";
 import type { Role } from "../roles";
 import { DayField } from "./DayField";
 import { addressLine, DAY_PATTERN, emailOf, familyName, today, uid } from "./helpers";
-import type { Household, Person, Status } from "./types";
-import { COLLECTIONS, RANKS } from "./types";
+import { PersonField } from "./PersonField";
+import type { Household, Person, Status, Visit } from "./types";
+import { COLLECTIONS, RANKS, VISIT_TYPES } from "./types";
 
 // Families, people and tasks. Field names and stored values match the old
 // directory app, so its data opens here unchanged. firestore.rules decides what
@@ -56,8 +57,9 @@ const dayProperty = (name: string, description?: string) => buildProperty({
     name,
     description,
     dataType: "string",
-    Field: DayField,
-    validation: { matches: DAY_PATTERN, matchesMessage: "Use a full date" }
+    // No format check here: the picker only produces YYYY-MM-DD or blank, and
+    // the old app stored blank dates as "", which a pattern check would refuse.
+    Field: DayField
 });
 
 const personProperties = {
@@ -147,6 +149,64 @@ function onFamilyPreSave({ values, previousValues, context }: EntityOnPreSavePro
     return { ...values, people, updatedBy: emailOf(context.authController.user) || null };
 }
 
+type VisitDoc = Omit<Visit, "id">;
+
+/**
+ * Pastoral visits, under each family: households/{id}/visits. Clergy and
+ * admins only. The rules require `loggedBy` to be the writer's own email when
+ * a visit is created, and never to change afterwards.
+ */
+const visitsCollection = () => buildCollection<VisitDoc>({
+    id: "visits",
+    path: "visits",
+    name: "Pastoral visits",
+    singularName: "Visit",
+    description: "Private to clergy and admins. Never shown to servants.",
+    icon: "Home",
+    initialSort: ["date", "desc"],
+    callbacks: {
+        onPreSave({ values, status, context }) {
+            if (status === "existing") {
+                // Leave the stored author as it is: FireCMS merges, so a missing key is kept.
+                const { loggedBy: _kept, ...rest } = values;
+                return rest;
+            }
+            // New visits and copies are logged by whoever saves them.
+            return { ...values, loggedBy: emailOf(context.authController.user) };
+        }
+    },
+    properties: {
+        date: {
+            ...dayProperty("Date"),
+            defaultValue: today(),
+            validation: { required: true, matches: DAY_PATTERN, matchesMessage: "Use a full date" }
+        },
+        type: {
+            name: "Type",
+            dataType: "string",
+            enumValues: Object.fromEntries(VISIT_TYPES.map(t => [t, t])),
+            defaultValue: "Home visit",
+            validation: { required: true }
+        },
+        personId: {
+            name: "Person",
+            description: "Who the visit was with, if it was one person.",
+            dataType: "string",
+            Field: PersonField
+        },
+        notes: { name: "Notes", dataType: "string", multiline: true, validation: { max: 5000 } },
+        followUp: { name: "Needs a follow-up", dataType: "boolean" },
+        followUpDate: dayProperty("Follow up by"),
+        done: { name: "Follow-up done", dataType: "boolean" },
+        loggedBy: {
+            name: "Logged by",
+            description: "Set automatically to whoever logs the visit.",
+            dataType: "string",
+            readOnly: true
+        }
+    }
+});
+
 function familiesCollection(role: Role): EntityCollection {
     const clergy = role === "admin" || role === "clergy";
     return buildCollection<HouseholdDoc>({
@@ -160,6 +220,8 @@ function familiesCollection(role: Role): EntityCollection {
         // Only clergy and admins may delete; the rules refuse servants anyway.
         permissions: { read: true, create: true, edit: true, delete: clergy },
         callbacks: { onPreSave: onFamilyPreSave },
+        // Servants never get the pastoral parts, so the CMS never asks for them.
+        subcollections: clergy ? [visitsCollection() as EntityCollection] : undefined,
         propertiesOrder: ["family", "address", "people", "archived", "unlisted",
             "street", "city", "state", "zip", "lat", "lng", "geoPrecision", "createdAt", "updatedAt", "updatedBy"],
         additionalFields: [
