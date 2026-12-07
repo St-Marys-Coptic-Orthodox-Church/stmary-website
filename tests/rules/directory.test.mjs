@@ -4,7 +4,7 @@
 import { after, before, beforeEach, describe, test } from "node:test";
 import { readFileSync } from "node:fs";
 import { assertFails, assertSucceeds, initializeTestEnvironment } from "@firebase/rules-unit-testing";
-import { deleteDoc, doc, getDoc, setDoc } from "firebase/firestore";
+import { collectionGroup, deleteDoc, doc, getDoc, getDocs, setDoc } from "firebase/firestore";
 
 let env;
 
@@ -148,6 +148,23 @@ describe("pastoral data", () => {
   test("a visit needs a known type and a real date", async () => {
     await assertFails(setDoc(doc(db("clergy"), "households", "h1", "visits", "v4"), { date: "yesterday", type: "Phone call", loggedBy: people.clergy }));
     await assertFails(setDoc(doc(db("clergy"), "households", "h1", "visits", "v4"), { date: "2026-12-07", type: "Dinner", loggedBy: people.clergy }));
+  });
+
+  test("clergy and admins can read all visits and levels at once; servants can't", async () => {
+    for (const who of ["clergy", "admin", "legacy"]) {
+      await assertSucceeds(getDocs(collectionGroup(db(who), "visits")));
+      await assertSucceeds(getDocs(collectionGroup(db(who), "pastoral")));
+    }
+    for (const who of ["servant", "stranger"]) {
+      await assertFails(getDocs(collectionGroup(db(who), "visits")));
+      await assertFails(getDocs(collectionGroup(db(who), "pastoral")));
+    }
+    await assertFails(getDocs(collectionGroup(env.unauthenticatedContext().firestore(), "visits")));
+  });
+
+  test("collection-group access is read-only", async () => {
+    await assertFails(setDoc(doc(db("clergy"), "elsewhere", "x", "visits", "v1"),
+      { date: "2026-12-07", type: "Phone call", loggedBy: people.clergy }));
   });
 
   test("the CMS's merge write of one person's level is allowed for clergy only", async () => {
