@@ -4,6 +4,7 @@ import { memberAuth, memberDb } from "@/lib/members/firebaseAdmin";
 import { errorResponse, json, sameOrigin } from "@/lib/members/http";
 import { normalizeEmail } from "@/lib/members/logic";
 import { HINT_COOKIE, SESSION_COOKIE, SESSION_DAYS } from "@/lib/members/session";
+import { endSession } from "@/lib/members/sessionCore";
 import { linkOnSignIn } from "@/lib/members/store";
 
 export const dynamic = "force-dynamic";
@@ -40,10 +41,16 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// Sign-out.
+// Sign-out: revokes the session on the server, so a copied cookie stops
+// working too, then clears the cookies.
 export async function DELETE(request: NextRequest) {
   if (!sameOrigin(request)) return json({ error: "Not allowed." }, 403);
   const store = await cookies();
+  try {
+    await endSession(memberAuth(), store.get(SESSION_COOKIE)?.value);
+  } catch (error) {
+    return errorResponse(error);
+  }
   store.delete(SESSION_COOKIE);
   store.delete(HINT_COOKIE);
   return json({ ok: true });

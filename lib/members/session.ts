@@ -2,7 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { memberAuth } from "./firebaseAdmin";
-import { normalizeEmail } from "./logic";
+import { verifySession } from "./sessionCore";
 import type { Actor } from "./store";
 
 // The member's sign-in lives in a Firebase session cookie, checked with
@@ -21,16 +21,7 @@ export type Member = Actor & { name: string };
 
 /** The signed-in member, or null. Revoked or expired sessions count as signed out. */
 export async function currentMember(): Promise<Member | null> {
-  const value = (await cookies()).get(SESSION_COOKIE)?.value;
-  if (!value) return null;
-  try {
-    const claims = await memberAuth().verifySessionCookie(value, true);
-    const email = normalizeEmail(claims.email);
-    if (!email || claims.email_verified !== true) return null;
-    return { uid: claims.uid, email, name: typeof claims.name === "string" ? claims.name : "" };
-  } catch {
-    return null;
-  }
+  return verifySession(memberAuth(), (await cookies()).get(SESSION_COOKIE)?.value);
 }
 
 /** For member pages: the member, or off to sign in and back here afterwards. */
