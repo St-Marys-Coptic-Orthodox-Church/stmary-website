@@ -141,7 +141,7 @@ function HealthRow({ it, list, group, scan, households }: {
                 <button className="underline" onClick={() => run(() => setHealthMark(it.key, null))}>clear</button>
             </Note>}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
             {list === "dupPerson" && it.p && it.p2 ? <>
                 <Btn onClick={() => merge(true)}>Same person: keep first</Btn>
                 <Btn ghost onClick={() => merge(false)}>Keep second</Btn>
@@ -183,8 +183,8 @@ function Fix({ it, households }: { it: HealthItem; households: Household[] }) {
 
     if (p && (it.fix === "dob" || it.fix === "phone" || it.fix === "email")) {
         const field = it.fix;
-        return <form className="flex gap-2 items-center" onSubmit={e => { e.preventDefault(); savePerson(field, v); }}>
-            <input className={inputClass} type={field === "dob" ? "date" : field === "phone" ? "tel" : "email"} value={v}
+        return <form className="flex gap-2 items-center max-sm:w-full" onSubmit={e => { e.preventDefault(); savePerson(field, v); }}>
+            <input className={inputClass + " max-sm:flex-1 max-sm:min-w-0"} type={field === "dob" ? "date" : field === "phone" ? "tel" : "email"} value={v}
                    placeholder={field === "phone" ? "Phone" : field === "email" ? "Email" : ""}
                    aria-label={(field === "dob" ? "Birthday" : field === "phone" ? "Phone" : "Email") + " for " + fullName(p)}
                    onChange={e => setV(e.target.value)}/>
@@ -212,7 +212,7 @@ function Fix({ it, households }: { it: HealthItem; households: Household[] }) {
         }), "Address saved");
         return <form className="flex flex-wrap gap-2 items-center" onSubmit={e => { e.preventDefault(); save(); }}>
             {(["street", "city", "state", "zip"] as const).map(k =>
-                <input key={k} className={inputClass + (k === "street" ? " w-48" : k === "city" ? " w-32" : " w-20")}
+                <input key={k} className={inputClass + (k === "street" ? " w-full sm:w-48" : k === "city" ? " w-32 max-sm:flex-1 max-sm:min-w-0" : " w-20")}
                        placeholder={k === "zip" ? "ZIP" : k[0].toUpperCase() + k.slice(1)} aria-label={k} value={a[k]}
                        onChange={e => setA({ ...a, [k]: e.target.value })}/>)}
             <Btn type="submit">Save</Btn>
@@ -220,8 +220,8 @@ function Fix({ it, households }: { it: HealthItem; households: Household[] }) {
     }
     if (it.fix === "open") {
         const ps = (households.find(x => x.id === h.id)?.people || h.people || []).filter(live);
-        return <div className="flex gap-2 items-center">
-            <select className={inputClass} value={head} onChange={e => setHeadId(e.target.value)} aria-label="Head of household">
+        return <div className="flex gap-2 items-center max-sm:w-full">
+            <select className={inputClass + " max-sm:flex-1 max-sm:min-w-0"} value={head} onChange={e => setHeadId(e.target.value)} aria-label="Head of household">
                 <option value="">Choose the head…</option>
                 {ps.map(x => <option key={x.id} value={x.id}>{fullName(x).trim()}</option>)}
             </select>

@@ -24,7 +24,8 @@ export function formatMonthDay(day: Day): string {
 export function FamilyLink({ household, children }: { household: Household; children: React.ReactNode }) {
     const navigation = useNavigationController();
     const url = navigation.buildUrlCollectionPath(`${COLLECTIONS.households}/${household.id}`);
-    return <Link className="text-primary hover:underline font-medium" to={url.startsWith("/") ? url : `/${url}`}>
+    // On touch screens the link reaches past its text, so it's a full finger tall without spreading the rows out.
+    return <Link className="text-primary hover:underline font-medium pointer-coarse:inline-block pointer-coarse:py-3 pointer-coarse:-my-2" to={url.startsWith("/") ? url : `/${url}`}>
         {children}
     </Link>;
 }

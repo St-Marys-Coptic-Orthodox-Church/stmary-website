@@ -10,6 +10,7 @@ import type { Household } from "./types";
 import { COLLECTIONS } from "./types";
 import { useClergy } from "./useClergy";
 import { useViewUrl } from "./pastoralUi";
+import { phoneFull, StackLabel, stackOnSmall, tap } from "./tools/ui";
 
 // Who in this family has a website account, and who the account holder
 // (owner) is. Added to the family view for clergy and admins only. The
@@ -60,7 +61,7 @@ function AccountsPanel({ entity }: EntityCustomViewParams) {
     }
 
     return (
-        <div className="flex flex-col gap-4 p-8 max-w-3xl">
+        <div className="flex flex-col gap-4 p-4 md:p-8 max-w-3xl">
             <Typography variant="body2" color="secondary">
                 Private to clergy and admins. People link their website account when they sign in on the website. The account
                 holder manages the family there: the address, people without an account, invites and requests.
@@ -79,7 +80,7 @@ function AccountsPanel({ entity }: EntityCustomViewParams) {
 
             {accounts.linked.length === 0
                 ? <p className="text-sm opacity-70">Nobody in this family has linked a website account yet.</p>
-                : <table className="text-sm">
+                : <table className={"text-sm " + stackOnSmall}>
                     <thead>
                         <tr className="text-left border-b border-surface-200">
                             <th className="py-2 pr-4 font-medium">Person</th>
@@ -88,10 +89,10 @@ function AccountsPanel({ entity }: EntityCustomViewParams) {
                         </tr>
                     </thead>
                     <tbody>
-                        {accounts.linked.map(({ person, owner }) => <tr key={person.id} className="border-b border-surface-200">
+                        {accounts.linked.map(({ person, owner }) => <tr key={person.id} className="border-b border-surface-200 max-lg:px-0!">
                             <td className="py-2 pr-4">{fullName(person)}</td>
-                            <td className="py-2 pr-4 opacity-80">{person.email || ""}</td>
-                            <td className="py-2 flex gap-2">
+                            <td className="py-2 pr-4 opacity-80 max-lg:break-all">{person.email && <StackLabel>Email on file</StackLabel>}{person.email || ""}</td>
+                            <td className="py-2 flex gap-2 max-lg:empty:hidden">
                                 {owner && <Chip size="small" colorScheme="blueLighter">Account holder</Chip>}
                                 {person.status === "moved" && <Chip size="small" colorScheme="grayLighter">Moved away</Chip>}
                                 {person.status === "reposed" && <Chip size="small" colorScheme="grayLighter">Reposed</Chip>}
@@ -111,11 +112,11 @@ function AccountsPanel({ entity }: EntityCustomViewParams) {
                     : <div className="flex flex-wrap items-center gap-2">
                         <select aria-label="New account holder" value={to} disabled={saving}
                                 onChange={e => setTo(e.target.value)}
-                                className="h-9 rounded border border-surface-300 bg-transparent px-2 text-sm">
+                                className={"h-9 rounded border border-surface-300 bg-transparent px-2 text-sm " + tap + " " + phoneFull}>
                             <option value="">Choose a linked member…</option>
                             {accounts.candidates.map(p => <option key={p.id} value={p.id}>{fullName(p)}</option>)}
                         </select>
-                        <Button size="small" disabled={!target || saving} onClick={transfer}>
+                        <Button size="small" className={tap} disabled={!target || saving} onClick={transfer}>
                             {saving ? "Transferring…" : "Transfer ownership"}
                         </Button>
                     </div>}

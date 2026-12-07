@@ -34,6 +34,7 @@ import { Empty, FamilyLink, Page, Panel } from "./pastoralUi";
 import type { Household } from "./types";
 import { COLLECTIONS } from "./types";
 import { useClergy } from "./useClergy";
+import { phoneFull, StackLabel, stackOnSmall, TableBox, tap } from "./tools/ui";
 
 type TabKey = "decide" | "recent";
 
@@ -75,7 +76,7 @@ function JoinChoice({ request, value, onChange, disabled }: {
     request: JoinRequest; value: string; onChange: (v: string) => void; disabled: boolean;
 }) {
     return <select aria-label={`Where ${request.first} ${request.last} goes in the family`}
-                   className="h-8 max-w-56 rounded border border-surface-300 dark:border-surface-700 bg-transparent px-2 text-sm"
+                   className={"h-8 max-w-56 rounded border border-surface-300 dark:border-surface-700 bg-transparent px-2 text-sm " + tap + " " + phoneFull}
                    value={value} disabled={disabled} onChange={e => onChange(e.target.value)}>
         <option value="">Choose who they are…</option>
         {request.people.length > 0 && <optgroup label="Already listed">
@@ -149,10 +150,10 @@ export function MemberActivityView() {
 
     return <Page title="Member activity"
                  subtitle="Website sign-ins: decisions waiting in families with no account holder, and recent links. Clergy and admins only."
-                 action={<Button variant="text" onClick={() => void load()} disabled={loading}>Refresh</Button>}>
+                 action={<Button variant="text" className={tap} onClick={() => void load()} disabled={loading}>Refresh</Button>}>
         <Tabs value={tab} onValueChange={v => setParams(v === "decide" ? {} : { tab: v }, { replace: true })}>
-            <Tab value="decide">{`Needs a decision${waiting ? ` (${waiting})` : ""}`}</Tab>
-            <Tab value="recent">Recent links</Tab>
+            <Tab value="decide" className={tap}>{`Needs a decision${waiting ? ` (${waiting})` : ""}`}</Tab>
+            <Tab value="recent" className={tap}>Recent links</Tab>
         </Tabs>
 
         {loadError && <Alert color="error" action={<Button size="small" variant="text" onClick={() => void load()}>Try again</Button>}>
@@ -171,7 +172,7 @@ export function MemberActivityView() {
                     These people signed in with no email match, and their name matches one person in a family with no account holder.
                     Approved, they're linked to that person and become the family's account holder.
                 </Typography>
-                <Table>
+                <TableBox><Table className={stackOnSmall}>
                     <Head>
                         <TableCell header>Signed in as</TableCell>
                         <TableCell header>Suggested as</TableCell>
@@ -182,16 +183,16 @@ export function MemberActivityView() {
                     <TableBody>
                         {data.nameMatches.map(m => <TableRow key={m.id}>
                             <TableCell><Who name={m.name} email={m.email}/></TableCell>
-                            <TableCell>{m.personName}{m.transfer && <span className="text-xs opacity-70"> (head or spouse)</span>}</TableCell>
-                            <TableCell><FamilyLink household={family(m.hid)}>{m.familyName}</FamilyLink></TableCell>
-                            <TableCell>{formatWhen(m.createdAt)}</TableCell>
+                            <TableCell><StackLabel>Suggested as</StackLabel>{m.personName}{m.transfer && <span className="text-xs opacity-70"> (head or spouse)</span>}</TableCell>
+                            <TableCell><StackLabel>Family</StackLabel><FamilyLink household={family(m.hid)}>{m.familyName}</FamilyLink></TableCell>
+                            <TableCell><StackLabel>When</StackLabel>{formatWhen(m.createdAt)}</TableCell>
                             <TableCell align="right">
-                                <div className="flex justify-end gap-2">
-                                    <Button size="small" disabled={busy !== null}
+                                <div className="flex justify-end max-lg:justify-start gap-2">
+                                    <Button size="small" className={tap} disabled={busy !== null}
                                             onClick={() => act(`match:${m.id}`, { nameMatch: { id: m.id, approve: true } }, `Approved. ${m.name || m.email} is linked as ${m.personName}.`)}>
                                         Approve
                                     </Button>
-                                    <Button size="small" variant="outlined" color="error" disabled={busy !== null}
+                                    <Button size="small" variant="outlined" color="error" className={tap} disabled={busy !== null}
                                             onClick={() => act(`match:${m.id}`, { nameMatch: { id: m.id, approve: false } }, "Declined. They won't be suggested as that person again.")}>
                                         Decline
                                     </Button>
@@ -199,7 +200,7 @@ export function MemberActivityView() {
                             </TableCell>
                         </TableRow>)}
                     </TableBody>
-                </Table>
+                </Table></TableBox>
             </Panel>}
 
             {data.joinRequests.length > 0 && <Panel title="Join requests">
@@ -207,7 +208,7 @@ export function MemberActivityView() {
                     These people asked to join a parent's family, which has no account holder yet. Approved, they're linked
                     (or added) and become the family's account holder.
                 </Typography>
-                <Table>
+                <TableBox><Table className={stackOnSmall}>
                     <Head>
                         <TableCell header>Who</TableCell>
                         <TableCell header>Parent's email</TableCell>
@@ -218,25 +219,26 @@ export function MemberActivityView() {
                     <TableBody>
                         {data.joinRequests.map(r => <TableRow key={r.id}>
                             <TableCell><Who name={`${r.first} ${r.last}`.trim()} email={r.email}/></TableCell>
-                            <TableCell>{r.parentEmail}</TableCell>
+                            <TableCell className="max-lg:break-all"><StackLabel>Parent's email</StackLabel>{r.parentEmail}</TableCell>
                             <TableCell>
+                                <StackLabel>Family</StackLabel>
                                 <FamilyLink household={family(r.hid)}>{r.familyName}</FamilyLink>
                                 {r.archived && <> <Chip size="small" colorScheme="orangeLighter">Archived</Chip></>}
                             </TableCell>
-                            <TableCell>{formatWhen(r.createdAt)}</TableCell>
+                            <TableCell><StackLabel>When</StackLabel>{formatWhen(r.createdAt)}</TableCell>
                             <TableCell align="right">
-                                <div className="flex flex-wrap justify-end items-center gap-2">
+                                <div className="flex flex-wrap justify-end max-lg:justify-start items-center gap-2">
                                     {!r.archived && <JoinChoice request={r} value={joinChoices[r.id] ?? ""} disabled={busy !== null}
                                                                 onChange={v => setJoinChoices(c => ({ ...c, [r.id]: v }))}/>}
-                                    {!r.archived && <Button size="small" disabled={busy !== null || !joinChoices[r.id]}
+                                    {!r.archived && <Button size="small" className={tap} disabled={busy !== null || !joinChoices[r.id]}
                                                             onClick={() => decideJoin(r, true)}>Approve</Button>}
-                                    <Button size="small" variant="outlined" color="error" disabled={busy !== null}
+                                    <Button size="small" variant="outlined" color="error" className={tap} disabled={busy !== null}
                                             onClick={() => decideJoin(r, false)}>Decline</Button>
                                 </div>
                             </TableCell>
                         </TableRow>)}
                     </TableBody>
-                </Table>
+                </Table></TableBox>
             </Panel>}
 
             {data.transferRequests.length > 0 && <Panel title="Head or spouse claims">
@@ -244,7 +246,7 @@ export function MemberActivityView() {
                     These people used an invite and said they're the head or spouse, and the family no longer has an account
                     holder to decide. Approved, they're linked to that person and become the account holder.
                 </Typography>
-                <Table>
+                <TableBox><Table className={stackOnSmall}>
                     <Head>
                         <TableCell header>Who</TableCell>
                         <TableCell header>Says they're</TableCell>
@@ -254,20 +256,21 @@ export function MemberActivityView() {
                     </Head>
                     <TableBody>
                         {data.transferRequests.map(r => <TableRow key={r.id}>
-                            <TableCell>{r.email}</TableCell>
-                            <TableCell>{r.personName}</TableCell>
+                            <TableCell className="max-lg:break-all">{r.email}</TableCell>
+                            <TableCell><StackLabel>Says they're</StackLabel>{r.personName}</TableCell>
                             <TableCell>
+                                <StackLabel>Family</StackLabel>
                                 <FamilyLink household={family(r.hid)}>{r.familyName}</FamilyLink>
                                 {r.archived && <> <Chip size="small" colorScheme="orangeLighter">Archived</Chip></>}
                             </TableCell>
-                            <TableCell>{formatWhen(r.createdAt)}</TableCell>
+                            <TableCell><StackLabel>When</StackLabel>{formatWhen(r.createdAt)}</TableCell>
                             <TableCell align="right">
-                                <div className="flex justify-end gap-2">
-                                    {!r.archived && <Button size="small" disabled={busy !== null}
+                                <div className="flex justify-end max-lg:justify-start gap-2">
+                                    {!r.archived && <Button size="small" className={tap} disabled={busy !== null}
                                                             onClick={() => act(`transfer:${r.id}`, { transferRequest: { id: r.id, approve: true } }, `Approved. ${r.email} is linked as ${r.personName}.`)}>
                                         Approve
                                     </Button>}
-                                    <Button size="small" variant="outlined" color="error" disabled={busy !== null}
+                                    <Button size="small" variant="outlined" color="error" className={tap} disabled={busy !== null}
                                             onClick={() => act(`transfer:${r.id}`, { transferRequest: { id: r.id, approve: false } }, "Declined. Nothing changed.")}>
                                         Decline
                                     </Button>
@@ -275,11 +278,11 @@ export function MemberActivityView() {
                             </TableCell>
                         </TableRow>)}
                     </TableBody>
-                </Table>
+                </Table></TableBox>
             </Panel>}
         </>}
 
-        {data && tab === "recent" && (data.events.length ? <Table>
+        {data && tab === "recent" && (data.events.length ? <TableBox><Table className={stackOnSmall}>
             <Head>
                 <TableCell header>When</TableCell>
                 <TableCell header>Who</TableCell>
@@ -292,14 +295,14 @@ export function MemberActivityView() {
                 {data.events.map(e => <TableRow key={e.id} className={e.undone ? "opacity-60" : undefined}>
                     <TableCell>{formatWhen(e.at)}</TableCell>
                     <TableCell><Who name={e.name} email={e.email}/></TableCell>
-                    <TableCell><FamilyLink household={family(e.hid)}>{names[e.hid] ?? "…"}</FamilyLink></TableCell>
-                    <TableCell>{howLinked(e.type)}</TableCell>
-                    <TableCell>{e.by === e.email ? "Themselves" : e.by}</TableCell>
+                    <TableCell><StackLabel>Family</StackLabel><FamilyLink household={family(e.hid)}>{names[e.hid] ?? "…"}</FamilyLink></TableCell>
+                    <TableCell><StackLabel>How</StackLabel>{howLinked(e.type)}</TableCell>
+                    <TableCell className="max-lg:break-all"><StackLabel>By</StackLabel>{e.by === e.email ? "Themselves" : e.by}</TableCell>
                     <TableCell align="right">
                         {e.undone
                             ? <Chip size="small" colorScheme="grayLighter">Undone</Chip>
                             : canUndo(e)
-                                ? <Button size="small" variant="outlined" disabled={busy !== null}
+                                ? <Button size="small" variant="outlined" className={tap} disabled={busy !== null}
                                           onClick={() => {
                                               if (!window.confirm(`Unlink ${e.name || e.email}'s website account from this family? The person stays in the directory.`)) return;
                                               void act(`undo:${e.id}`, { undo: e.id }, `Undone. ${e.name || e.email}'s account is no longer linked.`);
@@ -310,6 +313,6 @@ export function MemberActivityView() {
                     </TableCell>
                 </TableRow>)}
             </TableBody>
-        </Table> : <Empty>No member has linked yet.</Empty>)}
+        </Table></TableBox> : <Empty>No member has linked yet.</Empty>)}
     </Page>;
 }
