@@ -14,5 +14,7 @@ export async function POST(request: NextRequest) {
     return new Response("Only signed-in CMS admins can preview drafts.", { status: 403 });
   }
   (await draftMode()).enable();
-  return Response.redirect(new URL("/", request.url), 303);
+  // A relative Location keeps the browser on the address it used. Behind App
+  // Hosting, request.url is the server's internal address (0.0.0.0:8080).
+  return new Response(null, { status: 303, headers: { Location: "/" } });
 }
