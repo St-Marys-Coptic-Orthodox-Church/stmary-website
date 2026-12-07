@@ -273,6 +273,27 @@ describe.skipIf(!running)("member store on the emulators", () => {
       expect(await listJoinRequests(db, { uid: "uid-samuel", email: "samuel.other@example.com" })).toEqual([]);
     });
 
+    test("declined, waiting and unmatched requests all look the same to the requester", async () => {
+      await requestJoin(db, son, { ...form, parentEmail: father.email });
+      await requestJoin(db, stranger, { ...form, parentEmail: "nobody@example.com" });
+      const waiting = await onboardingState(db, son.uid);
+      await linkOnSignIn(db, father);
+      await decideJoinRequest(db, father, son.uid, { approve: false });
+      expect(await onboardingState(db, son.uid)).toEqual(waiting);
+      expect(await onboardingState(db, stranger.uid)).toEqual(waiting);
+    });
+
+    test("approving can't link an account clergy already linked in the CMS", async () => {
+      await requestJoin(db, son, { ...form, parentEmail: father.email });
+      const h = sampleHousehold();
+      const people: Record<string, unknown>[] = [...h.people];
+      people[2] = { ...people[2], uid: son.uid };
+      await db.collection(C.households).doc("hs1").set({ ...h, people });
+      await linkOnSignIn(db, father);
+      await expect(decideJoinRequest(db, father, son.uid, { approve: true, relation: "son" })).rejects.toThrow(/already joined/);
+      expect((await household()).people).toHaveLength(4);
+    });
+
     test("approving links the requester to a listed person", async () => {
       await requestJoin(db, son, { ...form, parentEmail: father.email });
       await linkOnSignIn(db, father);

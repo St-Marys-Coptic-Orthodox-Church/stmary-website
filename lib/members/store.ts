@@ -445,6 +445,10 @@ export async function decideJoinRequest(
   decision: { approve?: unknown; personId?: unknown; relation?: unknown },
 ): Promise<void> {
   await findLink(db, actor.uid);
+  // Fills in the requester's cached link if clergy linked them in the CMS,
+  // so the check below can't link one account to two people.
+  const requesterUid = (await db.collection(C.joinRequests).doc(String(requestId)).get()).get("uid");
+  if (typeof requesterUid === "string") await findLink(db, requesterUid);
   const outcome = await db.runTransaction(async (tx) => {
     const { hid, ref, household } = await requireManagerTx(db, tx, actor.uid);
     const requestRef = db.collection(C.joinRequests).doc(String(requestId));
