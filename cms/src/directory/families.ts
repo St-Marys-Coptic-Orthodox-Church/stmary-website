@@ -1,7 +1,217 @@
-import type { EntityCollection } from "@firecms/core";
+import { buildCollection, buildProperty } from "@firecms/core";
+import type { EntityCollection, EntityOnPreSaveProps } from "@firecms/core";
 import type { Role } from "../roles";
+import { DayField } from "./DayField";
+import { addressLine, DAY_PATTERN, emailOf, familyName, today, uid } from "./helpers";
+import type { Household, Person, Status } from "./types";
+import { COLLECTIONS, RANKS } from "./types";
 
-/** Families, people and tasks. Filled in by phase 2. */
-export function familiesCollections(_role: Role): EntityCollection[] {
-    return [];
+// Families, people and tasks. Field names and stored values match the old
+// directory app, so its data opens here unchanged. firestore.rules decides what
+// may be written: `isValidHousehold` allows only the household fields below.
+
+/** A household document as stored: the type's fields plus who changed it and when. */
+type HouseholdDoc = Omit<Household, "id"> & { createdAt?: Date; updatedAt?: Date; updatedBy?: string | null };
+
+const relationEnum = {
+    head: "Head of household",
+    spouse: "Spouse",
+    son: "Son",
+    daughter: "Daughter",
+    father: "Father",
+    mother: "Mother",
+    brother: "Brother",
+    sister: "Sister",
+    grandfather: "Grandfather",
+    grandmother: "Grandmother",
+    grandson: "Grandson",
+    granddaughter: "Granddaughter",
+    other: "Other relative",
+    ward: "Guardian or ward"
+};
+
+const statusEnum: Record<Status, string> = {
+    active: "1st Church",
+    second: "2nd Church",
+    visitor: "Visitor",
+    moved: "Moved away",
+    reposed: "Reposed"
+};
+
+const parishEnum = {
+    SMC: "St. Mary's",
+    AMC: "Archangel Michael's",
+    both: "Both"
+};
+
+// The old app stored the month as 0 (January) to 11 (December).
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July",
+    "August", "September", "October", "November", "December"];
+
+const AGE_GROUPS = ["Under 18", "18 to 29", "30 to 50", "51 to 60", "60+"];
+
+const rankEnum = Object.fromEntries(RANKS.filter(Boolean).map(r => [r, r]));
+
+const dayProperty = (name: string, description?: string) => buildProperty({
+    name,
+    description,
+    dataType: "string",
+    Field: DayField,
+    validation: { matches: DAY_PATTERN, matchesMessage: "Use a full date" }
+});
+
+const personProperties = {
+    id: {
+        name: "Person ID",
+        description: "Set automatically when the family is saved. Visits and engagement levels refer to it.",
+        dataType: "string",
+        readOnly: true
+    },
+    first: { name: "First name", dataType: "string", validation: { max: 100 } },
+    last: { name: "Last name", dataType: "string", validation: { max: 100 } },
+    nickname: { name: "Nickname", dataType: "string", validation: { max: 100 } },
+    copticName: { name: "Baptismal or Coptic name", dataType: "string", validation: { max: 100 } },
+    relation: { name: "Relation", dataType: "string", enumValues: relationEnum },
+    byMarriage: { name: "Related by marriage (in-law)", dataType: "boolean" },
+    sex: { name: "Sex", dataType: "string", enumValues: { M: "Male", F: "Female" } },
+    dob: dayProperty("Birthday"),
+    bmonth: {
+        name: "Birthday month",
+        description: "When the full birthday isn't known.",
+        dataType: "number",
+        enumValues: MONTHS.map((label, id) => ({ id, label }))
+    },
+    bday: { name: "Birthday day", dataType: "number", validation: { min: 1, max: 31, integer: true } },
+    ageGroup: {
+        name: "Age group",
+        description: "When the birthday isn't known.",
+        dataType: "string",
+        enumValues: Object.fromEntries(AGE_GROUPS.map(g => [g, g]))
+    },
+    approx: { name: "Approximate", description: "Kept from the old directory.", dataType: "boolean" },
+    gradeOverride: {
+        name: "Grade override",
+        description: "Only if the grade worked out from the birthday is wrong. -1 is Pre-K, 0 is Kindergarten.",
+        dataType: "number",
+        validation: { min: -1, max: 12, integer: true }
+    },
+    phone: { name: "Phone", dataType: "string", validation: { max: 50 } },
+    email: { name: "Email", dataType: "string", email: true, validation: { max: 200 } },
+    occupation: { name: "Occupation", dataType: "string", validation: { max: 200 } },
+    interests: { name: "Service interests and talents", dataType: "string", validation: { max: 1000 } },
+    rank: { name: "Deacon rank", dataType: "string", enumValues: rankEnum },
+    status: {
+        name: "Membership",
+        description: "Changes are added to the status history when the family is saved.",
+        dataType: "string",
+        enumValues: statusEnum
+    },
+    reposeDate: dayProperty("Date of repose"),
+    parish: { name: "Sundays at", dataType: "string", enumValues: parishEnum },
+    statusHistory: {
+        name: "Status history",
+        dataType: "array",
+        readOnly: true,
+        of: {
+            dataType: "map",
+            properties: {
+                status: { name: "Status", dataType: "string", enumValues: statusEnum },
+                date: { name: "Date", dataType: "string" }
+            }
+        }
+    },
+    uid: {
+        name: "Member account",
+        description: "The person's website sign-in, once linked.",
+        dataType: "string",
+        readOnly: true
+    }
+} as const;
+
+/**
+ * Before a family is saved: give new people an id, and record status changes
+ * in each person's status history, as the old app's person form did.
+ */
+function onFamilyPreSave({ values, previousValues, context }: EntityOnPreSaveProps<HouseholdDoc>) {
+    const date = today();
+    const before = new Map((previousValues?.people ?? []).map(p => [p.id, p]));
+    const people = (values.people ?? []).map((p: Person) => {
+        const old = p.id ? before.get(p.id) : undefined;
+        const person: Person = { ...p, id: p.id || uid() };
+        if (!old && !person.status) person.status = "active";
+        if (person.status && (!old || old.status !== person.status)) {
+            person.statusHistory = [...(person.statusHistory ?? []), { status: person.status, date }];
+        }
+        return person;
+    });
+    return { ...values, people, updatedBy: emailOf(context.authController.user) || null };
+}
+
+function familiesCollection(role: Role): EntityCollection {
+    const clergy = role === "admin" || role === "clergy";
+    return buildCollection<HouseholdDoc>({
+        id: "households",
+        path: COLLECTIONS.households,
+        name: "Families",
+        singularName: "Family",
+        description: "Every household in the parish directory and the people in it. Archive a family instead of deleting it.",
+        icon: "FamilyRestroom",
+        group: "Directory",
+        // Only clergy and admins may delete; the rules refuse servants anyway.
+        permissions: { read: true, create: true, edit: true, delete: clergy },
+        callbacks: { onPreSave: onFamilyPreSave },
+        propertiesOrder: ["family", "address", "people", "archived", "unlisted",
+            "street", "city", "state", "zip", "lat", "lng", "geoPrecision", "createdAt", "updatedAt", "updatedBy"],
+        additionalFields: [
+            {
+                key: "family",
+                name: "Family",
+                width: 200,
+                dependencies: ["people"],
+                value: ({ entity }) => familyName(entity.values)
+            },
+            {
+                key: "address",
+                name: "Address",
+                width: 320,
+                dependencies: ["street", "city", "state", "zip"],
+                value: ({ entity }) => entity.values.unlisted ? "Address withheld" : addressLine(entity.values)
+            }
+        ],
+        properties: {
+            street: { name: "Street", dataType: "string", hideFromCollection: true, validation: { max: 300 } },
+            city: { name: "City", dataType: "string", hideFromCollection: true, validation: { max: 100 } },
+            state: { name: "State", dataType: "string", hideFromCollection: true, validation: { max: 50 } },
+            zip: { name: "ZIP", dataType: "string", hideFromCollection: true, validation: { max: 20 } },
+            lat: { name: "Latitude", description: "Map pin. Leave blank if unknown.", dataType: "number", hideFromCollection: true },
+            lng: { name: "Longitude", dataType: "number", hideFromCollection: true },
+            geoPrecision: {
+                name: "Pin precision",
+                description: "\"zip\" means the pin was placed at the ZIP code, not the street address.",
+                dataType: "string",
+                hideFromCollection: true,
+                validation: { max: 20 }
+            },
+            people: {
+                name: "People",
+                dataType: "array",
+                validation: { max: 60 },
+                of: {
+                    dataType: "map",
+                    previewProperties: ["first", "last", "relation", "status"],
+                    properties: personProperties
+                }
+            },
+            archived: { name: "Archived", description: "Hidden from lists, kept for the record.", dataType: "boolean" },
+            unlisted: { name: "Unlisted", description: "Leave the street address out of printed and exported lists.", dataType: "boolean" },
+            createdAt: { name: "Created", dataType: "date", autoValue: "on_create", readOnly: true, hideFromCollection: true },
+            updatedAt: { name: "Updated", dataType: "date", autoValue: "on_update", readOnly: true, hideFromCollection: true },
+            updatedBy: { name: "Updated by", dataType: "string", readOnly: true, hideFromCollection: true }
+        }
+    }) as EntityCollection;
+}
+
+/** Families, people and tasks, for the given role. */
+export function familiesCollections(role: Role): EntityCollection[] {
+    return [familiesCollection(role)];
 }
