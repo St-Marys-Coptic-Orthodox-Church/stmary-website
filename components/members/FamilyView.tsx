@@ -360,7 +360,11 @@ function Requests({
     setError("");
     try {
       await api("/api/member/join-requests", "POST", { id, ...decision });
-      setRequests((all) => ({ join: all.join.filter((r) => r.id !== id), transfer: all.transfer.filter((r) => r.id !== id) }));
+      setRequests((all) => ({
+        join: all.join.filter((r) => r.id !== id),
+        transfer: all.transfer.filter((r) => r.id !== id),
+        nameMatch: all.nameMatch.filter((r) => r.id !== id),
+      }));
       if (decision.approve) {
         // After approving a transfer this member is no longer the owner; reload to show that.
         if (decision.kind === "transfer") return window.location.reload();

@@ -178,13 +178,30 @@ rules_version = '2';
 //   they're linked and become the owner.
 //   - uid, email, hid, personId, status: 'pending' | 'approved' |
 //     'declined' | 'stale', createdAt, decidedAt, decidedBy
+// Collection: memberNameMatches   (ID: the requester's uid) - a member with
+//   no email match whose name (Google's, or typed in the onboarding form)
+//   fits exactly one living adult nobody has linked. A separate collection,
+//   not a kind of memberJoinRequests: both are keyed by the requester's uid,
+//   and one would overwrite the other. One doc per account, so one open
+//   request at a time; written for every name checked, matched or not, so
+//   the requester can't tell the difference.
+//   - uid, email, name (as given), source: 'google' | 'onboarding',
+//     hid, personId (both null when nobody matched), status: 'pending' |
+//     'unmatched' | 'approved' | 'declined' | 'stale', declined (list of
+//     'hid/personId' never suggested to this account again), createdAt,
+//     decidedAt, decidedBy.
+//   Decided by the family's owner; a head or spouse goes through the
+//   transfer rule. A family with no owner is decided by clergy through
+//   /api/member/clergy.
 // Collection: memberEvents        (ID: auto) - notices for clergy
 //   - type: 'linked' | 'joined-invite' | 'joined-request' |
-//     'owner-transfer' | 'owner-by-clergy', uid, email, hid, personId (null
-//     for owner-by-clergy), name, by, at, undone (bool), undoneBy, undoneAt
+//     'joined-name-match' | 'owner-transfer' | 'owner-by-clergy', uid,
+//     email, hid, personId (null for owner-by-clergy), name, by, at,
+//     undone (bool), undoneBy, undoneAt
 // Collection: memberChanges       (ID: auto) - every change members make
 //   - hid, uid, by (email), at, action ('link' | 'join' | 'edit' |
-//     'approve-join' | 'approve-transfer' | 'owner' | 'unlink'),
+//     'approve-join' | 'approve-transfer' | 'approve-name-match' | 'owner' |
+//     'unlink'),
 //     changes: list of {personId, field, from, to}
 //
 // ===============================================================

@@ -11,12 +11,15 @@ import {
   C,
   createInvite,
   decideJoinRequest,
+  decideNameMatch,
+  decideNameMatchByClergy,
   decideTransfer,
   findLink,
   getFamily,
   hashToken,
   linkOnSignIn,
   listRequests,
+  nameMatchesForClergy,
   onboardingState,
   previewInvite,
   recentEvents,
@@ -235,7 +238,12 @@ describe.skipIf(!running)("member store on the emulators", () => {
       expect(typeof intake.receivedAt).toBe("string");
       expect(intake.people).toHaveLength(1);
       expect(intake.people[0]).toMatchObject({ first: "Fady", email: stranger.email });
-      expect(await onboardingState(db, stranger.uid)).toEqual({ pendingIntake: true, pendingRequest: false, pendingTransfer: false });
+      expect(await onboardingState(db, stranger.uid)).toEqual({
+        pendingIntake: true,
+        pendingRequest: false,
+        pendingTransfer: false,
+        pendingNameMatch: true, // the name was checked; nobody matched, which the member never learns
+      });
     });
 
     test("a linked member can't onboard again", async () => {
@@ -300,7 +308,7 @@ describe.skipIf(!running)("member store on the emulators", () => {
       expect(await acceptInvite(db, mother, token, { personId: "f2" })).toBe("requested");
       expect((await household()).people[1].uid).toBeUndefined();
       expect(await previewInvite(db, token)).toBeNull(); // the invite is used up
-      expect(await onboardingState(db, mother.uid)).toEqual({ pendingIntake: false, pendingRequest: false, pendingTransfer: true });
+      expect(await onboardingState(db, mother.uid)).toEqual({ pendingIntake: false, pendingRequest: false, pendingTransfer: true, pendingNameMatch: false });
 
       const requests = await listRequests(db, father);
       expect(requests.transfer).toEqual([{ id: mother.uid, email: mother.email, personId: "f2", personName: "Nadia Sample" }]);
@@ -346,7 +354,7 @@ describe.skipIf(!running)("member store on the emulators", () => {
     test("the same answer either way; only that family's owner sees it", async () => {
       await requestJoin(db, son, { ...form, parentEmail: "NADIA.sample@example.com" });
       await requestJoin(db, stranger, { ...form, parentEmail: "nobody@example.com" });
-      const expected = { pendingIntake: false, pendingRequest: true, pendingTransfer: false };
+      const expected = { pendingIntake: false, pendingRequest: true, pendingTransfer: false, pendingNameMatch: false };
       expect(await onboardingState(db, son.uid)).toEqual(expected);
       expect(await onboardingState(db, stranger.uid)).toEqual(expected);
 
@@ -355,9 +363,9 @@ describe.skipIf(!running)("member store on the emulators", () => {
 
       // A linked member who isn't the owner sees nothing, and neither does another family.
       await linkOnSignIn(db, mother);
-      expect(await listRequests(db, mother)).toEqual({ join: [], transfer: [] });
+      expect(await listRequests(db, mother)).toEqual({ join: [], transfer: [], nameMatch: [] });
       await linkOnSignIn(db, { uid: "uid-samuel", email: "samuel.other@example.com" });
-      expect(await listRequests(db, { uid: "uid-samuel", email: "samuel.other@example.com" })).toEqual({ join: [], transfer: [] });
+      expect(await listRequests(db, { uid: "uid-samuel", email: "samuel.other@example.com" })).toEqual({ join: [], transfer: [], nameMatch: [] });
     });
 
     test("declined, waiting and unmatched requests all look the same to the requester", async () => {
@@ -414,6 +422,186 @@ describe.skipIf(!running)("member store on the emulators", () => {
       await requestJoin(db, stranger, { ...form, parentEmail: father.email });
       await sonJoins();
       await expect(decideJoinRequest(db, son, stranger.uid, { approve: true, relation: "son" })).rejects.toThrow(/account holder/);
+    });
+  });
+
+  describe("name matches", () => {
+    // Accounts whose emails the directory doesn't have.
+    const nadia: Actor = { uid: "uid-nadia-alt", email: "nadia.personal@example.com" };
+    const peter: Actor = { uid: "uid-peter-alt", email: "pete.s@example.com" };
+
+    async function nameMatch(uid: string) {
+      return (await db.collection(C.nameMatches).doc(uid).get()).data();
+    }
+
+    test("one matching person asks that family; none or several ask nobody", async () => {
+      await fatherOwns();
+      expect(await linkOnSignIn(db, peter, "Peter Sample")).toEqual({ status: "onboarding" });
+      expect(await nameMatch(peter.uid)).toMatchObject({ status: "pending", hid: "hs1", personId: "f3", source: "google" });
+      expect((await listRequests(db, father)).nameMatch).toEqual([
+        { id: peter.uid, name: "Peter Sample", email: peter.email, personId: "f3", personName: "Peter Sample", transfer: false },
+      ]);
+
+      // Nobody by that name, a child's name, or the owner's own (linked) name: nothing to ask.
+      for (const [uid, name] of [["uid-a", "Nobody Here"], ["uid-b", "Mary Sample"], ["uid-c", "George Sample"]]) {
+        await linkOnSignIn(db, { uid, email: `${uid}@example.com` }, name);
+        expect(await nameMatch(uid)).toMatchObject({ status: "unmatched", hid: null, personId: null });
+      }
+
+      // Two unlinked Peter Samples: nobody is asked.
+      await db.collection(C.households).doc("hs3").set({
+        people: [{ id: "t1", first: "Peter", last: "Sample", relation: "head", status: "active" }],
+      });
+      await linkOnSignIn(db, { uid: "uid-d", email: "d@example.com" }, "Peter Sample");
+      expect(await nameMatch("uid-d")).toMatchObject({ status: "unmatched", hid: null });
+      expect((await listRequests(db, father)).nameMatch).toHaveLength(1);
+      expect(await count(C.links)).toBe(1);
+    });
+
+    test("a member who signed in by email link is checked when they send the onboarding form", async () => {
+      await fatherOwns();
+      expect(await linkOnSignIn(db, peter)).toEqual({ status: "onboarding" });
+      expect(await nameMatch(peter.uid)).toBeUndefined();
+      await submitOnboarding(db, peter, {
+        address: { street: "1 Elsewhere" },
+        people: [{ first: " peter ", last: "SAMPLE", relation: "head", dob: "2003-03-03" }],
+      });
+      expect(await nameMatch(peter.uid)).toMatchObject({ status: "pending", personId: "f3", source: "onboarding" });
+    });
+
+    test("the requester's view is the same whether or not anyone matched", async () => {
+      await fatherOwns();
+      const matched = await linkOnSignIn(db, peter, "Peter Sample");
+      const unmatched = await linkOnSignIn(db, stranger, "Someone Unknown");
+      expect(matched).toEqual(unmatched);
+      expect(await onboardingState(db, peter.uid)).toEqual(await onboardingState(db, stranger.uid));
+      expect(await onboardingState(db, peter.uid)).toMatchObject({ pendingNameMatch: true });
+
+      // The same through the onboarding form, for email-link sign-ins.
+      const form = (first: string, last: string) => ({
+        address: { street: "1 Elsewhere" },
+        people: [{ first, last, relation: "head", dob: "1980-01-01" }],
+      });
+      const a: Actor = { uid: "uid-form-a", email: "form.a@example.com" };
+      const b: Actor = { uid: "uid-form-b", email: "form.b@example.com" };
+      expect(typeof (await submitOnboarding(db, a, form("Nadia", "Sample")))).toBe("string");
+      expect(typeof (await submitOnboarding(db, b, form("Nobody", "Here")))).toBe("string");
+      expect((await nameMatch(a.uid))?.status).toBe("pending");
+      expect((await nameMatch(b.uid))?.status).toBe("unmatched");
+      expect(await onboardingState(db, a.uid)).toEqual(await onboardingState(db, b.uid));
+
+      // A declined request looks the same too.
+      await decideNameMatch(db, father, peter.uid, false);
+      expect(await onboardingState(db, peter.uid)).toEqual(await onboardingState(db, stranger.uid));
+    });
+
+    test("the owner approves and the account is linked, with a notice clergy can undo", async () => {
+      await fatherOwns();
+      await linkOnSignIn(db, peter, "Peter Sample");
+      await decideNameMatch(db, father, peter.uid, true);
+      const h = await household();
+      expect(h.people[2]).toMatchObject({ uid: peter.uid, email: peter.email });
+      expect(h.ownerUid).toBe(father.uid);
+      expect((await getFamily(db, peter.uid))?.people.find((p) => p.me)?.id).toBe("f3");
+      expect(await nameMatch(peter.uid)).toMatchObject({ status: "approved", decidedBy: father.email });
+      expect((await listRequests(db, father)).nameMatch).toEqual([]);
+      const log = (await db.collection(C.changes).where("action", "==", "approve-name-match").get()).docs[0].data();
+      expect(log).toMatchObject({ hid: "hs1", uid: father.uid });
+
+      const event = (await recentEvents(db)).find((e) => e.type === "joined-name-match")!;
+      expect(event).toMatchObject({ email: peter.email, by: father.email, personId: "f3" });
+      await undoLink(db, event.id, "clergy@example.com");
+      expect((await household()).people[2].uid).toBeUndefined();
+      expect(await findLink(db, peter.uid)).toBeNull();
+      await expect(decideNameMatch(db, father, peter.uid, true)).rejects.toThrow(/isn't waiting/);
+    });
+
+    test("the owner declines and nothing changes; that person isn't suggested to them again", async () => {
+      await fatherOwns();
+      await linkOnSignIn(db, peter, "Peter Sample");
+      const before = await household();
+      await decideNameMatch(db, father, peter.uid, false);
+      expect(await household()).toEqual(before);
+      expect(await findLink(db, peter.uid)).toBeNull();
+      expect((await listRequests(db, father)).nameMatch).toEqual([]);
+
+      await linkOnSignIn(db, peter, "Peter Sample");
+      expect(await nameMatch(peter.uid)).toMatchObject({ status: "unmatched", declined: ["hs1/f3"] });
+      expect((await listRequests(db, father)).nameMatch).toEqual([]);
+    });
+
+    test("the head or spouse goes through the transfer rule: only the owner approves, and ownership moves", async () => {
+      await sonJoins();
+      await linkOnSignIn(db, nadia, "Nadia Sample");
+      expect((await listRequests(db, father)).nameMatch).toEqual([
+        expect.objectContaining({ id: nadia.uid, personId: "f2", personName: "Nadia Sample", transfer: true }),
+      ]);
+      await expect(decideNameMatch(db, son, nadia.uid, true)).rejects.toThrow(/account holder/);
+      await expect(decideNameMatchByClergy(db, nadia.uid, true, "clergy@example.com")).rejects.toThrow(/account holder/);
+      expect(await nameMatchesForClergy(db)).toEqual([]);
+
+      await decideNameMatch(db, father, nadia.uid, true);
+      const h = await household();
+      expect(h.people[1].uid).toBe(nadia.uid);
+      expect(h.ownerUid).toBe(nadia.uid);
+      expect(h.people[0].uid).toBe(father.uid); // the old owner stays, as a regular member
+      expect((await getFamily(db, nadia.uid))?.isOwner).toBe(true);
+      expect((await getFamily(db, father.uid))?.isOwner).toBe(false);
+      const event = (await recentEvents(db)).find((e) => e.type === "owner-transfer");
+      expect(event).toMatchObject({ email: nadia.email, by: father.email, personId: "f2" });
+    });
+
+    test("with no owner, clergy decide through their endpoint's functions", async () => {
+      await linkOnSignIn(db, nadia, "Nadia Sample");
+      await linkOnSignIn(db, peter, "Peter Sample");
+      expect((await nameMatchesForClergy(db)).map((r) => [r.id, r.hid, r.familyName, r.transfer])).toEqual([
+        [nadia.uid, "hs1", "Sample", true],
+        [peter.uid, "hs1", "Sample", false],
+      ]);
+      // Nobody in the family can decide; there's no owner to ask.
+      await expect(decideNameMatch(db, stranger, nadia.uid, true)).rejects.toThrow(/isn't linked/);
+
+      await decideNameMatchByClergy(db, peter.uid, false, "clergy@example.com");
+      await decideNameMatchByClergy(db, nadia.uid, true, "clergy@example.com");
+      const h = await household();
+      expect(h.people[1].uid).toBe(nadia.uid);
+      expect(h.people[2].uid).toBeUndefined();
+      expect(h.ownerUid).toBe(nadia.uid); // the first member to link owns the family
+      const event = (await recentEvents(db)).find((e) => e.type === "joined-name-match");
+      expect(event).toMatchObject({ email: nadia.email, by: "clergy@example.com", personId: "f2" });
+      expect(await nameMatchesForClergy(db)).toEqual([]);
+    });
+
+    test("members who aren't the owner, and strangers, can't decide", async () => {
+      await sonJoins();
+      await linkOnSignIn(db, { uid: "uid-x", email: "x@example.com" }, "Nadia Sample");
+      await expect(decideNameMatch(db, son, "uid-x", true)).rejects.toThrow(/account holder/);
+      await expect(decideNameMatch(db, stranger, "uid-x", true)).rejects.toThrow(/isn't linked/);
+      await linkOnSignIn(db, { uid: "uid-samuel", email: "samuel.other@example.com" });
+      await expect(decideNameMatch(db, { uid: "uid-samuel", email: "samuel.other@example.com" }, "uid-x", true)).rejects.toThrow(
+        /isn't waiting/,
+      );
+      expect((await household()).people[1].uid).toBeUndefined();
+      expect((await nameMatch("uid-x"))?.status).toBe("pending");
+    });
+
+    test("one open request per account, and one made harmless when the person links another way", async () => {
+      await fatherOwns();
+      await linkOnSignIn(db, peter, "Peter Sample");
+      const first = await nameMatch(peter.uid);
+      // Trying another name while one is open changes nothing.
+      await linkOnSignIn(db, peter, "Nadia Sample");
+      await submitOnboarding(db, peter, { people: [{ first: "Nadia", last: "Sample", relation: "head", dob: "1972-02-02" }] });
+      expect(await nameMatch(peter.uid)).toEqual(first);
+      expect((await listRequests(db, father)).nameMatch).toHaveLength(1);
+
+      // Peter's own account links through an invite meanwhile.
+      const { token } = await createInvite(db, father);
+      await acceptInvite(db, son, token, { personId: "f3" });
+      expect((await listRequests(db, father)).nameMatch).toEqual([]);
+      await expect(decideNameMatch(db, father, peter.uid, true)).rejects.toThrow(/no longer applies/);
+      expect(await nameMatch(peter.uid)).toMatchObject({ status: "stale" });
+      expect((await household()).people[2].uid).toBe(son.uid);
     });
   });
 
