@@ -143,13 +143,14 @@ service cloud.firestore {
       return !(f in d) || d[f] == null || (d[f] is string && d[f].size() <= maxLen);
     }
 
-    // Optional URL: missing, null, empty, an http(s) URL, or a site path such
-    // as /uploads/photo.jpg (existing images live in the website's /public).
+    // Optional URL: missing, null, empty, an https URL, or a site path such as
+    // /uploads/photo.jpg (existing images live in the website's /public).
+    // Anything else (http:, javascript:, data:, //host) is refused, because these
+    // values are rendered as links and image sources on the public site.
     function optUrl(d, f) {
       return !(f in d) || d[f] == null || d[f] == ''
         || (d[f] is string && d[f].size() <= 2000
-            && (d[f].matches('^https://.*') || d[f].matches('^http://.*')
-                || d[f].matches('^/[^/].*')));
+            && (d[f].matches('^https://.*') || d[f].matches('^/[^/].*')));
     }
 
     function reqTimestamp(d, f) {
@@ -276,6 +277,7 @@ service cloud.firestore {
         && optTimestamp(d, 'date')
         && optUrl(d, 'coverImage')
         && optStr(d, 'description', 5000)
+        // Rules can't loop over list items; the 1 MB document limit bounds them.
         && optList(d, 'photos', 500);
     }
 
@@ -288,8 +290,8 @@ service cloud.firestore {
         && optStr(d, 'address', 300)
         && optStr(d, 'phone', 50)
         && optStr(d, 'email', 200)
-        // donateUrl may be a site path like /donate, so it is not URL-checked.
-        && optStr(d, 'donateUrl', 2000)
+        // donateUrl is rendered as the Donate button's link: https or a site path only.
+        && optUrl(d, 'donateUrl')
         && optUrl(d, 'announcementsUrl')
         && optUrl(d, 'announcementsArchiveUrl')
         && optUrl(d, 'virtualMeetingsUrl')

@@ -1,12 +1,12 @@
 import { buildCollection } from "@firecms/core";
-import { publishCallbacks } from "../publish";
+import { contentCallbacks } from "../storageCleanup";
 import { imageProperty, languageEnum, urlProperty } from "./shared";
 
 // Field names match the old Tina schema so the website maps one-to-one.
 
 export const pagesCollection = buildCollection({
     id: "pages",
-    callbacks: publishCallbacks,
+    callbacks: contentCallbacks,
     path: "pages",
     name: "Pages",
     singularName: "Page",
@@ -21,7 +21,7 @@ export const pagesCollection = buildCollection({
 
 export const announcementsCollection = buildCollection({
     id: "announcements",
-    callbacks: publishCallbacks,
+    callbacks: contentCallbacks,
     path: "announcements",
     name: "Announcements",
     singularName: "Announcement",
@@ -38,7 +38,7 @@ export const announcementsCollection = buildCollection({
 
 export const eventsCollection = buildCollection({
     id: "events",
-    callbacks: publishCallbacks,
+    callbacks: contentCallbacks,
     path: "events",
     name: "Events",
     singularName: "Event",
@@ -64,7 +64,7 @@ export const eventsCollection = buildCollection({
 
 export const sermonsCollection = buildCollection({
     id: "sermons",
-    callbacks: publishCallbacks,
+    callbacks: contentCallbacks,
     path: "sermons",
     name: "Sermons",
     singularName: "Sermon",
@@ -85,7 +85,7 @@ export const sermonsCollection = buildCollection({
 
 export const articlesCollection = buildCollection({
     id: "articles",
-    callbacks: publishCallbacks,
+    callbacks: contentCallbacks,
     path: "articles",
     name: "Articles",
     singularName: "Article",
@@ -106,7 +106,7 @@ export const articlesCollection = buildCollection({
 
 export const staffCollection = buildCollection({
     id: "staff",
-    callbacks: publishCallbacks,
+    callbacks: contentCallbacks,
     path: "staff",
     name: "Staff & Clergy",
     singularName: "Person",
@@ -131,7 +131,7 @@ export const staffCollection = buildCollection({
 
 export const galleryCollection = buildCollection({
     id: "gallery",
-    callbacks: publishCallbacks,
+    callbacks: contentCallbacks,
     path: "gallery",
     name: "Gallery Albums",
     singularName: "Album",
@@ -160,7 +160,7 @@ export const galleryCollection = buildCollection({
 
 export const settingsCollection = buildCollection({
     id: "settings",
-    callbacks: publishCallbacks,
+    callbacks: contentCallbacks,
     path: "settings",
     name: "Site Settings",
     singularName: "Settings",
@@ -203,7 +203,7 @@ const days = {
 
 export const servicesCollection = buildCollection({
     id: "services",
-    callbacks: publishCallbacks,
+    callbacks: contentCallbacks,
     path: "services",
     name: "Weekly Schedule",
     singularName: "Service",
