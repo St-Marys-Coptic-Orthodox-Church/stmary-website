@@ -1,7 +1,7 @@
 /** Data Health: missing, duplicate and questionable information, with claims, dismissals and inline fixes. */
 import React, { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useNavigationController } from "@firecms/core";
+import { useNavigationController, useSnackbarController } from "@firecms/core";
 import type { HealthMark, Household, Intake, Person } from "../types";
 import { COLLECTIONS } from "../types";
 import {
@@ -10,6 +10,7 @@ import {
 } from "../health";
 import { famName, fmtDate, fullName, live, norm, PARISHES, phoneDigits } from "../people";
 import { zipLL } from "../geo";
+import { canTextHere } from "../device";
 import { patchHousehold, patchHouseholds, setHealthMark, useLive, useMe } from "./data";
 import { Btn, Empty, inputClass, Note, Page, Panel, useRun } from "./ui";
 
@@ -97,17 +98,26 @@ function HealthRow({ it, list, group, scan, households }: {
     const run = useRun();
     const navigate = useNavigate();
     const nav = useNavigationController();
+    const snackbar = useSnackbarController();
     const c = hContact(it);
     const st = it.st && it.st.state !== "claim" ? it.st : null;
     const msg = () => hMsg(it, scan, me.name);
+
+    // Texting or copying doesn't prove a message went out, so the item is only
+    // marked "asked" when the person confirms it with "Mark as asked".
+    const [reached, setReached] = useState(false);
+    const textHere = canTextHere();
 
     const copy = async () => {
         const m = msg();
         let ok = false;
         try { await navigator.clipboard.writeText(m); ok = true; } catch { /* clipboard blocked */ }
         if (!ok) window.prompt("Copy this message:", m);
-        await run(() => setHealthMark(it.key, { state: "asked", by: me.name }), ok ? "Message copied" : undefined);
+        else snackbar.open({ type: "info", message: "Message copied. Send it, then mark this as asked." });
+        setReached(true);
     };
+
+    const markAsked = () => run(() => setHealthMark(it.key, { state: "asked", by: me.name }), "Marked as asked");
 
     const merge = (keepFirst: boolean) => {
         const [kh, kp, dh, dp] = keepFirst ? [it.h!, it.p!, it.h2!, it.p2!] : [it.h2!, it.p2!, it.h!, it.p!];
@@ -139,11 +149,12 @@ function HealthRow({ it, list, group, scan, households }: {
                 ? <Btn ghost onClick={() => navigate((nav.basePath + "/directory/intake").replace(/\/+/g, "/"))}>Open intake</Btn>
                 : <Fix it={it} households={households}/>}
             {group === "missing" && c.phone && it.h && <>
-                <a className="text-sm text-primary underline px-2"
+                {textHere && <a className="text-sm text-primary underline px-2"
                    href={"sms:" + phoneDigits(c.phone) + "?&body=" + encodeURIComponent(msg())}
-                   onClick={() => { setTimeout(() => run(() => setHealthMark(it.key, { state: "asked", by: me.name })), 300); }}>
-                    Text {c.first || ""}</a>
+                   onClick={() => setReached(true)}>
+                    Text {c.first || ""}</a>}
                 <Btn ghost onClick={copy} title="Copy a message asking for what’s missing">Copy message</Btn>
+                {reached && st?.state !== "asked" && <Btn onClick={markAsked}>Mark as asked</Btn>}
             </>}
             {list !== "stale" && <Btn ghost onClick={() => run(() => setHealthMark(it.key, { state: "dismissed", by: me.name }))}>
                 {dismissLabel(group)}</Btn>}
