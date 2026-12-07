@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test:rules": "firebase emulators:exec --only firestore --project demo-stmary-rules 'node --test tests/rules/'",
+    "test:import": "firebase emulators:exec --only firestore --project demo-stmary-import 'node --test tests/directory/'",
     "test": "vitest run",
     "test:members": "firebase emulators:exec --only firestore,auth --project demo-stmary-rules 'vitest run'"
   },

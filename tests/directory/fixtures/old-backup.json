@@ -1,0 +1,59 @@
+{
+ "exported": "2026-11-30",
+ "households": [
+  {
+   "id": "hTestOne",
+   "street": "100 Example Ave",
+   "city": "Sampletown",
+   "state": "IL",
+   "zip": "60000",
+   "lat": 41.5,
+   "lng": -88.1,
+   "geoPrecision": "",
+   "unlisted": false,
+   "archived": false,
+   "visits": [
+    {"id": "vTestOne", "date": "2026-10-04", "type": "Home visit", "personId": "pTestA", "notes": "Made-up visit.", "followUp": true, "followUpDate": "2026-11-01", "done": false},
+    {"id": "vTestTwo", "date": "2026-11-15", "type": "Communion", "personId": "", "notes": "", "followUp": false, "followUpDate": "", "done": false}
+   ],
+   "people": [
+    {"id": "pTestA", "first": "Abanoub", "nickname": "", "last": "Testfamily", "copticName": "", "dob": "1980-05-01", "ageGroup": "", "bmonth": "", "bday": "", "sex": "M", "relation": "head", "byMarriage": false, "phone": "555-0100", "email": "a@example.com", "occupation": "Engineer", "rank": "Deacon", "gradeOverride": "", "interests": "", "status": "active", "statusHistory": [{"status": "active", "date": "2025-01-01"}], "tier": "Steady", "tierDate": "2026-09-01", "tierHistory": [{"tier": "Drifting", "date": "2026-01-01"}, {"tier": "Steady", "date": "2026-09-01"}], "parish": "SMC"},
+    {"id": "pTestB", "first": "Demiana", "nickname": "", "last": "Testfamily", "copticName": "", "dob": "", "ageGroup": "30 to 50", "bmonth": "2", "bday": "14", "sex": "F", "relation": "spouse", "byMarriage": false, "phone": "", "email": "", "occupation": "", "rank": "", "gradeOverride": "", "interests": "", "status": "active", "statusHistory": [{"status": "active", "date": "2025-01-01"}], "tier": "", "tierDate": "", "tierHistory": [], "parish": "both"},
+    {"id": "pTestC", "first": "Kiro", "nickname": "", "last": "Testfamily", "copticName": "", "dob": "2016-03-03", "ageGroup": "", "bmonth": "", "bday": "", "sex": "M", "relation": "son", "byMarriage": false, "phone": "", "email": "", "occupation": "", "rank": "", "gradeOverride": "3", "interests": "", "status": "active", "statusHistory": [], "tier": "Highly engaged", "tierDate": "2026-10-10", "tierHistory": [{"tier": "Highly engaged", "date": "2026-10-10"}], "parish": ""}
+   ]
+  },
+  {
+   "id": "hTestTwo",
+   "street": "",
+   "city": "Elsewhere",
+   "state": "IN",
+   "zip": "46000",
+   "lat": null,
+   "lng": null,
+   "unlisted": true,
+   "archived": true,
+   "visits": [],
+   "people": [
+    {"id": "pTestD", "first": "Marina", "last": "Sample", "relation": "head", "sex": "F", "status": "moved", "statusHistory": [{"status": "active", "date": "2024-01-01"}, {"status": "moved", "date": "2025-06-01"}], "tier": "", "tierDate": "", "tierHistory": []}
+   ]
+  }
+ ],
+ "sublists": [
+  {"id": "sTestOne", "name": "Made-up youth group", "type": "filter", "archived": false, "gradeMin": "6", "gradeMax": "8", "status": ["active"]}
+ ],
+ "intake": [
+  {"id": "iTestOne", "status": "approved", "householdId": "hTestTwo", "source": "CSV import", "receivedAt": "2026-08-01", "household": {"street": "", "city": "Elsewhere", "state": "IN", "zip": "46000"}, "people": [{"id": "pTestIntake", "first": "Marina", "last": "Sample", "tier": "", "tierDate": "", "tierHistory": []}]},
+  {"id": "iTestTwo", "status": "pending", "source": "Jotform", "jotformId": "000111", "receivedAt": "2026-11-20 09:30:00", "household": {"city": "Sampletown"}, "people": []}
+ ],
+ "outsiders": [
+  {"id": "oTestOne", "name": "A made-up visitor", "phone": "555-0199", "note": "", "source": "Added by hand", "events": [{"date": "2026-09-09", "type": "Communion", "title": "Communion visit"}], "status": "open", "createdAt": "2026-09-09", "by": "Test servant"}
+ ],
+ "tasks": [
+  {"id": "tTestOne", "text": "Call the made-up family", "hid": "hTestOne", "due": "2026-12-10", "done": false, "createdAt": "2026-11-01", "by": "Test servant"},
+  {"id": "tTestTwo", "text": "Done already", "hid": "", "due": "", "done": true, "doneAt": "2026-11-02", "doneBy": "Test servant", "createdAt": "2026-11-01", "by": "Test servant"}
+ ],
+ "health": [
+  {"key": "claim:dobKid|x", "state": "claim", "by": "Test servant", "date": "2026-11-03"}
+ ],
+ "jotform": {"lastSync": "2026-11-20T15:00:00.000Z", "count": 2}
+}

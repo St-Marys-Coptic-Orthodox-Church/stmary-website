@@ -38,6 +38,7 @@ export type Person = {
     sex?: "M" | "F" | "";
     dob?: Day;
     /** Birthday without a year, when the full date isn't known. */
+    /** 0-based, as the old app stored it: 0 is January, 11 is December. */
     bmonth?: number | "";
     bday?: number | "";
     approx?: boolean;

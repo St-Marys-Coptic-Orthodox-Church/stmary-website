@@ -11,6 +11,7 @@
     "@firecms/firebase": "^3.0.0",
     "@firecms/ui": "^3.0.0",
     "firebase": "^12.9.0",
+    "leaflet": "^1.9.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-router": "^6.26.2",
@@ -20,7 +21,8 @@
     "dev": "vite --mode development",
     "build": "vite build && tsc",
     "preview": "vite build && vite preview",
-    "deploy": "vite build && firebase deploy --only hosting --project stmary-website"
+    "deploy": "vite build && firebase deploy --only hosting --project stmary-website",
+    "test": "vitest run"
   },
   "browserslist": {
     "production": [
@@ -37,6 +39,7 @@
   "devDependencies": {
     "@tailwindcss/typography": "^0.5.15",
     "@tailwindcss/vite": "^4.1.18",
+    "@types/leaflet": "^1.9.23",
     "@types/react": "^19.2.3",
     "@types/react-dom": "^19.2.3",
     "@typescript-eslint/eslint-plugin": "^8.21.0",
@@ -55,7 +58,8 @@
     "tailwindcss": "^4.1.14",
     "typescript": "^5.7.3",
     "vite": "^6.4.2",
-    "vite-plugin-svgr": "^4.2.0"
+    "vite-plugin-svgr": "^4.2.0",
+    "vitest": "^3.2.7"
   },
   "overrides": {
     "postcss": "^8.5.15",
