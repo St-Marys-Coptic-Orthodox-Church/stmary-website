@@ -4,13 +4,14 @@ import { useState } from "react";
 import { api } from "@/lib/members/firebaseClient";
 import { Card, Field, inputClass, Notice, primaryButton, RELATION_LABELS, RelationSelect } from "./ui";
 
-type Listed = { id: string; first: string; last: string };
+type Listed = { id: string; first: string; last: string; needsApproval: boolean };
 
 export default function JoinInvite({ token, people }: { token: string; people: Listed[] }) {
-  const [who, setWho] = useState(people[0]?.id ?? "new");
+  const [who, setWho] = useState(people.find((p) => !p.needsApproval)?.id ?? "new");
   const [form, setForm] = useState({ first: "", last: people[0]?.last ?? "", relation: "", dob: "", phone: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [requested, setRequested] = useState(false);
   const set = (f: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [f]: e.target.value });
 
   async function submit(event: React.FormEvent) {
@@ -18,12 +19,30 @@ export default function JoinInvite({ token, people }: { token: string; people: L
     setBusy(true);
     setError("");
     try {
-      await api("/api/member/invites", "POST", who === "new" ? { token, add: form } : { token, personId: who });
-      window.location.assign("/family");
+      const { outcome } = await api<{ outcome: "joined" | "requested" }>(
+        "/api/member/invites",
+        "POST",
+        who === "new" ? { token, add: form } : { token, personId: who },
+      );
+      if (outcome === "requested") {
+        setRequested(true);
+        setBusy(false);
+      } else {
+        window.location.assign("/family");
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't join.");
       setBusy(false);
     }
+  }
+
+  if (requested) {
+    return (
+      <Notice>
+        Your request was sent to your family&apos;s account holder. Once they approve it, you&apos;ll see your family
+        here.
+      </Notice>
+    );
   }
 
   return (
@@ -35,6 +54,7 @@ export default function JoinInvite({ token, people }: { token: string; people: L
             <label key={p.id} className="flex items-center gap-3 text-[0.9375rem] text-ink">
               <input type="radio" name="who" checked={who === p.id} onChange={() => setWho(p.id)} className="accent-accent" />
               {p.first} {p.last}
+              {p.needsApproval && <span className="text-sm text-ink-3">(the family&apos;s account holder approves this)</span>}
             </label>
           ))}
           <label className="flex items-center gap-3 text-[0.9375rem] text-ink">
@@ -55,7 +75,7 @@ export default function JoinInvite({ token, people }: { token: string; people: L
               <RelationSelect
                 value={form.relation}
                 onChange={(relation) => setForm({ ...form, relation })}
-                options={Object.keys(RELATION_LABELS).filter((r) => r !== "head")}
+                options={Object.keys(RELATION_LABELS).filter((r) => r !== "head" && r !== "spouse")}
               />
             </Field>
             <Field label="Birthday">
@@ -69,7 +89,7 @@ export default function JoinInvite({ token, people }: { token: string; people: L
 
         {error && <Notice tone="error">{error}</Notice>}
         <button type="submit" disabled={busy} className={primaryButton}>
-          Join family
+          {people.find((p) => p.id === who)?.needsApproval ? "Send request" : "Join family"}
         </button>
       </form>
     </Card>

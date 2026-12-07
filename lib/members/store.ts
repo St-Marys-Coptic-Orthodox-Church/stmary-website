@@ -4,12 +4,15 @@
 //
 // Members never read Firestore themselves. These functions return only the
 // member-safe view from logic.ts, and accept only what logic.ts allows.
+//
+// Each family has an owner (households/{id}.ownerUid): the first member to
+// link, or whoever ownership passed to. See logic.ts for what the owner and
+// other members may change.
 
 import { createHash, randomBytes } from "node:crypto";
-import { Timestamp, type Firestore, type Transaction } from "firebase-admin/firestore";
+import { FieldValue, Timestamp, type Firestore, type Transaction } from "firebase-admin/firestore";
 import {
   applyFamilyEdit,
-  canManage,
   claimablePeople,
   cleanJoinRequest,
   cleanNewAdult,
@@ -19,9 +22,12 @@ import {
   findParentHousehold,
   isAdult,
   isLiving,
+  isOwner,
+  isOwnerRelation,
   memberView,
   MemberError,
   normalizeEmail,
+  ownerUid,
   personForUid,
   type Change,
   type MemberFamily,
@@ -38,7 +44,9 @@ export const C = {
   invites: "memberInvites",
   /** memberJoinRequests/{uid}: "my parent is already registered" requests. */
   joinRequests: "memberJoinRequests",
-  /** memberEvents: links and joins, for clergy to see and undo. */
+  /** memberTransferRequests/{uid}: an invitee who says they are the head or spouse, waiting for the owner. */
+  transfers: "memberTransferRequests",
+  /** memberEvents: links, joins and ownership changes, for clergy to see and undo. */
   events: "memberEvents",
   /** memberChanges: every change a member makes to a family, with who and when. */
   changes: "memberChanges",
@@ -51,6 +59,8 @@ export type Actor = { uid: string; email: string };
 
 type Link = { hid: string; personId: string; household: StoredHousehold; person: StoredPerson };
 
+const NOT_OWNER = "Only the family's account holder can do that.";
+
 async function allHouseholds(db: Firestore) {
   const snap = await db.collection(C.households).get();
   return snap.docs.map((d) => ({ id: d.id, data: d.data() as StoredHousehold }));
@@ -60,8 +70,13 @@ function displayName(p: StoredPerson | undefined) {
   return [p?.first, p?.last].filter(Boolean).join(" ");
 }
 
-function stamp(actor: Actor) {
-  return { updatedAt: Timestamp.now(), updatedBy: actor.email.slice(0, 200) };
+function stamp(by: string) {
+  return { updatedAt: Timestamp.now(), updatedBy: by.slice(0, 200) };
+}
+
+/** The first member to link to a family that has no owner becomes its owner. */
+function ownerIfNone(household: StoredHousehold, uid: string) {
+  return ownerUid(household) ? {} : { ownerUid: uid };
 }
 
 function logChange(tx: Transaction, db: Firestore, entry: { hid: string; actor: Actor; action: string; changes: Change[] }) {
@@ -128,8 +143,9 @@ export type SignInResult = { status: "member" | "linked" | "onboarding" };
 
 /**
  * Runs after every sign-in. Already linked: nothing to do. Otherwise, if
- * exactly one living adult in the directory has this email, link them and
- * leave a notice for clergy. Otherwise, onboarding.
+ * exactly one living adult in the directory has this email, link them (as the
+ * owner, if the family has none yet) and leave a notice for clergy.
+ * Otherwise, onboarding.
  */
 export async function linkOnSignIn(db: Firestore, actor: Actor): Promise<SignInResult> {
   if (await findLink(db, actor.uid)) return { status: "member" };
@@ -144,7 +160,7 @@ export async function linkOnSignIn(db: Firestore, actor: Actor): Promise<SignInR
     const person = household.people?.find((p) => p.id === personId);
     if (!person || person.uid || normalizeEmail(person.email) !== actor.email) return false;
     const people = household.people!.map((p) => (p.id === personId ? { ...p, uid: actor.uid } : p));
-    tx.update(ref, { people, ...stamp(actor) });
+    tx.update(ref, { people, ...ownerIfNone(household, actor.uid), ...stamp(actor.email) });
     tx.set(linkRef, { hid, personId, at: Timestamp.now() });
     logEvent(tx, db, { type: "linked", actor, hid, person });
     logChange(tx, db, { hid, actor, action: "link", changes: [{ personId, field: "uid", from: "", to: "linked by email" }] });
@@ -153,12 +169,18 @@ export async function linkOnSignIn(db: Firestore, actor: Actor): Promise<SignInR
   return { status: linked ? "linked" : "onboarding" };
 }
 
-/** Clergy undo a link (or a join): the person stays, the account comes off. */
+/**
+ * Clergy undo a link or join: the person stays, the account comes off. If that
+ * account owned the family, the family has no owner until the next member
+ * links or clergy pass ownership on.
+ */
 export async function undoLink(db: Firestore, eventId: string, clergyEmail: string): Promise<void> {
   await db.runTransaction(async (tx) => {
     const eventRef = db.collection(C.events).doc(eventId);
     const event = (await tx.get(eventRef)).data();
-    if (!event || event.undone) throw new MemberError("That notice was already undone, or doesn't exist.", 404);
+    if (!event || event.undone || !event.personId) {
+      throw new MemberError("That notice was already undone, or can't be undone.", 404);
+    }
     const ref = db.collection(C.households).doc(event.hid);
     const household = (await tx.get(ref)).data() as StoredHousehold | undefined;
     const linkRef = db.collection(C.links).doc(event.uid);
@@ -169,22 +191,61 @@ export async function undoLink(db: Firestore, eventId: string, clergyEmail: stri
         delete next.uid;
         return next;
       });
-      tx.update(ref, { people, updatedAt: Timestamp.now(), updatedBy: clergyEmail.slice(0, 200) });
+      tx.update(ref, {
+        people,
+        ...(household.ownerUid === event.uid ? { ownerUid: FieldValue.delete() } : {}),
+        ...stamp(clergyEmail),
+      });
     }
     tx.delete(linkRef);
     tx.update(eventRef, { undone: true, undoneBy: clergyEmail, undoneAt: Timestamp.now() });
-    tx.create(db.collection(C.changes).doc(), {
+    logChange(tx, db, {
       hid: event.hid,
-      uid: event.uid,
-      by: clergyEmail,
-      at: Timestamp.now(),
+      actor: { uid: event.uid, email: clergyEmail },
       action: "unlink",
       changes: [{ personId: event.personId, field: "uid", from: "linked", to: "" }],
     });
   });
 }
 
-/** Recent link and join notices, newest first, for clergy. */
+/**
+ * Clergy pass a family's ownership to another linked member: for when the
+ * owner moved away, reposed, or stopped responding.
+ */
+export async function transferOwnershipByClergy(
+  db: Firestore,
+  hid: string,
+  personId: string,
+  clergyEmail: string,
+): Promise<void> {
+  await db.runTransaction(async (tx) => {
+    const ref = db.collection(C.households).doc(String(hid));
+    const household = (await tx.get(ref)).data() as StoredHousehold | undefined;
+    const person = household?.people?.find((p) => p.id === personId);
+    if (!household || !person?.uid || !isLiving(person)) {
+      throw new MemberError("Ownership can only go to a living member who has signed in.", 400);
+    }
+    const from = household.ownerUid ?? "";
+    if (from === person.uid) return;
+    tx.update(ref, { ownerUid: person.uid, ...stamp(clergyEmail) });
+    const by: Actor = { uid: person.uid, email: clergyEmail };
+    logChange(tx, db, { hid, actor: by, action: "owner", changes: [{ personId, field: "ownerUid", from, to: person.uid }] });
+    // Not undoable through undoLink (no link changed); clergy can transfer again.
+    tx.create(db.collection(C.events).doc(), {
+      type: "owner-by-clergy",
+      uid: person.uid,
+      email: normalizeEmail(person.email),
+      hid,
+      personId: null,
+      name: displayName(person),
+      by: clergyEmail,
+      at: Timestamp.now(),
+      undone: false,
+    });
+  });
+}
+
+/** Recent link, join and ownership notices, newest first, for clergy. */
 export async function recentEvents(db: Firestore, limit = 50) {
   const snap = await db.collection(C.events).orderBy("at", "desc").limit(limit).get();
   return snap.docs.map((d) => {
@@ -194,7 +255,7 @@ export async function recentEvents(db: Firestore, limit = 50) {
       type: e.type as string,
       email: e.email as string,
       hid: e.hid as string,
-      personId: e.personId as string,
+      personId: (e.personId as string | null) ?? null,
       name: e.name as string,
       by: e.by as string,
       at: (e.at as Timestamp).toDate().toISOString(),
@@ -222,20 +283,20 @@ async function requireLinkTx(db: Firestore, tx: Transaction, uid: string) {
   return { hid: link.hid, ref, household, me };
 }
 
-async function requireManagerTx(db: Firestore, tx: Transaction, uid: string) {
+async function requireOwnerTx(db: Firestore, tx: Transaction, uid: string) {
   const link = await requireLinkTx(db, tx, uid);
-  if (!canManage(link.me)) throw new MemberError("Only the head of the family or their spouse can do that.", 403);
+  if (!isOwner(link.household, uid)) throw new MemberError(NOT_OWNER, 403);
   return link;
 }
 
-/** A head's or spouse's edit. Logged in memberChanges and on the household. */
+/** A member's edit, within what they may change. Logged in memberChanges and on the household. */
 export async function updateFamily(db: Firestore, actor: Actor, edit: unknown): Promise<MemberFamily> {
   await findLink(db, actor.uid); // refreshes the cached link if clergy changed it
   return db.runTransaction(async (tx) => {
-    const { hid, ref, household } = await requireManagerTx(db, tx, actor.uid);
-    const result = applyFamilyEdit(household, edit);
+    const { hid, ref, household } = await requireLinkTx(db, tx, actor.uid);
+    const result = applyFamilyEdit(household, actor.uid, edit);
     if (result.changes.length === 0) return memberView(household, actor.uid);
-    tx.update(ref, { ...result.address, people: result.people, ...stamp(actor) });
+    tx.update(ref, { ...result.address, people: result.people, ...stamp(actor.email) });
     logChange(tx, db, { hid, actor, action: "edit", changes: result.changes });
     return memberView({ ...household, ...result.address, people: result.people }, actor.uid);
   });
@@ -245,19 +306,21 @@ export async function updateFamily(db: Firestore, actor: Actor, edit: unknown): 
 // Onboarding: a family the directory doesn't have yet
 // ---------------------------------------------------------------------------
 
-export type OnboardingState = { pendingIntake: boolean; pendingRequest: boolean };
+export type OnboardingState = { pendingIntake: boolean; pendingRequest: boolean; pendingTransfer: boolean };
 
 export async function onboardingState(db: Firestore, uid: string): Promise<OnboardingState> {
-  const [intake, request] = await Promise.all([
+  const [intake, request, transfer] = await Promise.all([
     db.collection(C.intake).where("uid", "==", uid).get(),
     db.collection(C.joinRequests).doc(uid).get(),
+    db.collection(C.transfers).doc(uid).get(),
   ]);
+  // Whatever happened to a request (no such family, waiting, declined), the
+  // requester sees the same "request sent", so it never tells them whether a
+  // family exists or what the owner decided. Approval links them instead.
   return {
     pendingIntake: intake.docs.some((d) => d.get("status") === "pending"),
-    // Whatever happened to the request (no such family, waiting, declined),
-    // the requester sees the same "request sent", so it never tells them
-    // whether a family exists. Only approval changes anything: they're linked.
     pendingRequest: request.exists && request.get("status") !== "approved",
+    pendingTransfer: transfer.exists && transfer.get("status") !== "approved",
   };
 }
 
@@ -289,7 +352,7 @@ export async function submitOnboarding(db: Firestore, actor: Actor, form: unknow
 }
 
 // ---------------------------------------------------------------------------
-// Invites: a head or spouse shares a link
+// Invites: the owner shares a link
 // ---------------------------------------------------------------------------
 
 export function hashToken(token: string): string {
@@ -301,7 +364,7 @@ export async function createInvite(db: Firestore, actor: Actor): Promise<{ token
   const token = randomBytes(24).toString("base64url");
   const expiresAt = Timestamp.fromMillis(Date.now() + INVITE_DAYS * 86400_000);
   await db.runTransaction(async (tx) => {
-    const { hid } = await requireManagerTx(db, tx, actor.uid);
+    const { hid } = await requireOwnerTx(db, tx, actor.uid);
     // Only the hash is stored, so the database never holds a usable link.
     tx.create(db.collection(C.invites).doc(hashToken(token)), {
       hid,
@@ -333,18 +396,22 @@ export async function previewInvite(db: Firestore, token: string) {
   return { familyName: head?.last ?? "", people: claimablePeople(household) };
 }
 
+export type InviteOutcome = "joined" | "requested";
+
 /**
- * The invitee joins: either as a listed adult nobody has linked, or as a new
- * person. No clergy step; clergy get a notice they can undo.
+ * The invitee joins, with no clergy step (clergy get a notice they can undo):
+ * as a listed adult nobody has linked, or as a new person, either way as a
+ * regular member. Saying they are the head or spouse instead sends a transfer
+ * request to the owner.
  */
 export async function acceptInvite(
   db: Firestore,
   actor: Actor,
   token: string,
   choice: { personId?: unknown; add?: unknown },
-): Promise<void> {
+): Promise<InviteOutcome> {
   if (await findLink(db, actor.uid)) throw new MemberError("You're already linked to a family.", 409);
-  await db.runTransaction(async (tx) => {
+  return db.runTransaction(async (tx) => {
     const inviteRef = db.collection(C.invites).doc(hashToken(String(token)));
     const invite = (await tx.get(inviteRef)).data() as InviteDoc | undefined;
     if (!inviteUsable(invite)) throw new MemberError("This invite link has expired or was already used.", 410);
@@ -353,13 +420,33 @@ export async function acceptInvite(
     const ref = db.collection(C.households).doc(invite.hid);
     const household = (await tx.get(ref)).data() as StoredHousehold | undefined;
     if (!household || household.archived) throw new MemberError("This invite link has expired or was already used.", 410);
+    const used = { usedAt: Timestamp.now(), usedBy: actor.uid };
 
-    const { people, person, change } = joinPeople(household, actor, choice);
-    tx.update(ref, { people, ...stamp(actor) });
+    const target = typeof choice.personId === "string" ? household.people?.find((p) => p.id === choice.personId) : undefined;
+    if (target && isOwnerRelation(target) && ownerUid(household)) {
+      if (target.uid || !isLiving(target) || !isAdult(target)) {
+        throw new MemberError("That person can't be linked. Choose another, or add yourself.");
+      }
+      tx.set(db.collection(C.transfers).doc(actor.uid), {
+        uid: actor.uid,
+        email: actor.email,
+        hid: invite.hid,
+        personId: target.id,
+        status: "pending",
+        createdAt: Timestamp.now(),
+      });
+      tx.update(inviteRef, used);
+      return "requested";
+    }
+
+    // With no owner (say, clergy unlinked them), the head or spouse can be claimed directly.
+    const { people, person, change } = joinPeople(household, actor, choice, !ownerUid(household));
+    tx.update(ref, { people, ...ownerIfNone(household, actor.uid), ...stamp(actor.email) });
     tx.set(linkRef, { hid: invite.hid, personId: person.id, at: Timestamp.now() });
-    tx.update(inviteRef, { usedAt: Timestamp.now(), usedBy: actor.uid });
+    tx.update(inviteRef, used);
     logEvent(tx, db, { type: "joined-invite", actor, hid: invite.hid, person });
     logChange(tx, db, { hid: invite.hid, actor, action: "join", changes: [change] });
+    return "joined";
   });
 }
 
@@ -368,11 +455,12 @@ function joinPeople(
   household: StoredHousehold,
   actor: Actor,
   choice: { personId?: unknown; add?: unknown; addPerson?: StoredPerson },
+  allowOwnerPlaces = false,
 ): { people: StoredPerson[]; person: StoredPerson; change: Change } {
   const list = household.people ?? [];
   if (typeof choice.personId === "string") {
     const found = list.find((p) => p.id === choice.personId);
-    if (!found || found.uid || !isLiving(found) || !isAdult(found)) {
+    if (!found || found.uid || !isLiving(found) || !isAdult(found) || (isOwnerRelation(found) && !allowOwnerPlaces)) {
       throw new MemberError("That person can't be linked. Choose another, or add yourself.");
     }
     const person = { ...found, uid: actor.uid, ...(found.email ? {} : { email: actor.email }) };
@@ -393,13 +481,13 @@ function joinPeople(
 }
 
 // ---------------------------------------------------------------------------
-// Join requests: "my family is already registered"
+// Requests the owner decides: join requests and transfer requests
 // ---------------------------------------------------------------------------
 
 /**
- * Stores a request to join the family whose head or spouse has this email.
- * Whether or not such a family exists, the caller gets the same answer, so
- * nobody can use this to find out who is in the directory.
+ * Stores a request to join the family with an adult who has this email. The
+ * family's owner sees it. Whether or not such a family exists, the caller gets
+ * the same answer, so nobody can use this to find out who is in the directory.
  */
 export async function requestJoin(db: Firestore, actor: Actor, form: unknown): Promise<void> {
   const input = cleanJoinRequest(form);
@@ -419,24 +507,44 @@ export async function requestJoin(db: Firestore, actor: Actor, form: unknown): P
   });
 }
 
-/** Pending requests for the signed-in head's or spouse's family. */
-export async function listJoinRequests(db: Firestore, actor: Actor) {
+export type OwnerRequests = {
+  join: { id: string; first: string; last: string; email: string }[];
+  transfer: { id: string; email: string; personId: string; personName: string }[];
+};
+
+/** Requests waiting for the signed-in owner. Empty for everyone else. */
+export async function listRequests(db: Firestore, actor: Actor): Promise<OwnerRequests> {
   const link = await findLink(db, actor.uid);
-  if (!link || !canManage(link.person)) return [];
-  const snap = await db.collection(C.joinRequests).where("hid", "==", link.hid).get();
-  return snap.docs
-    .filter((d) => d.get("status") === "pending")
-    .map((d) => ({
-      id: d.id,
-      first: String(d.get("first") ?? ""),
-      last: String(d.get("last") ?? ""),
-      email: String(d.get("email") ?? ""),
-    }));
+  if (!link || !isOwner(link.household, actor.uid)) return { join: [], transfer: [] };
+  const [join, transfer] = await Promise.all([
+    db.collection(C.joinRequests).where("hid", "==", link.hid).get(),
+    db.collection(C.transfers).where("hid", "==", link.hid).get(),
+  ]);
+  const name = (personId: string) => displayName(link.household.people?.find((p) => p.id === personId));
+  return {
+    join: join.docs
+      .filter((d) => d.get("status") === "pending")
+      .map((d) => ({
+        id: d.id,
+        first: String(d.get("first") ?? ""),
+        last: String(d.get("last") ?? ""),
+        email: String(d.get("email") ?? ""),
+      })),
+    transfer: transfer.docs
+      .filter((d) => d.get("status") === "pending")
+      .map((d) => ({
+        id: d.id,
+        email: String(d.get("email") ?? ""),
+        personId: String(d.get("personId") ?? ""),
+        personName: name(String(d.get("personId") ?? "")),
+      })),
+  };
 }
 
 /**
- * The head or spouse approves (linking the requester to a listed adult, or
- * adding them with the relation they choose) or declines.
+ * The owner approves a join request (linking the requester to a listed adult
+ * other than the head or spouse, or adding them with the relation the owner
+ * chooses) or declines it.
  */
 export async function decideJoinRequest(
   db: Firestore,
@@ -450,7 +558,7 @@ export async function decideJoinRequest(
   const requesterUid = (await db.collection(C.joinRequests).doc(String(requestId)).get()).get("uid");
   if (typeof requesterUid === "string") await findLink(db, requesterUid);
   const outcome = await db.runTransaction(async (tx) => {
-    const { hid, ref, household } = await requireManagerTx(db, tx, actor.uid);
+    const { hid, ref, household } = await requireOwnerTx(db, tx, actor.uid);
     const requestRef = db.collection(C.joinRequests).doc(String(requestId));
     const request = (await tx.get(requestRef)).data();
     if (!request || request.hid !== hid || request.status !== "pending") {
@@ -476,11 +584,60 @@ export async function decideJoinRequest(
             requester.email,
           );
     const { people, person, change } = joinPeople(household, requester, { personId: decision.personId, addPerson });
-    tx.update(ref, { people, ...stamp(actor) });
+    tx.update(ref, { people, ...stamp(actor.email) });
     tx.set(linkRef, { hid, personId: person.id, at: Timestamp.now() });
     tx.update(requestRef, { status: "approved", personId: person.id, ...decided });
     logEvent(tx, db, { type: "joined-request", actor: requester, hid, person, by: actor.email });
     logChange(tx, db, { hid, actor, action: "approve-join", changes: [change] });
+    return "approved";
+  });
+  if (outcome === "stale") throw new MemberError("They've already joined a family.", 409);
+}
+
+/**
+ * The owner decides a transfer request. Approved: the requester is linked to
+ * the head or spouse they claimed and becomes the owner; the old owner stays
+ * linked as a regular member. Declined: nothing changes.
+ */
+export async function decideTransfer(
+  db: Firestore,
+  actor: Actor,
+  requestId: string,
+  approve: boolean,
+): Promise<void> {
+  await findLink(db, actor.uid);
+  const requesterUid = (await db.collection(C.transfers).doc(String(requestId)).get()).get("uid");
+  if (typeof requesterUid === "string") await findLink(db, requesterUid);
+  const outcome = await db.runTransaction(async (tx) => {
+    const { hid, ref, household } = await requireOwnerTx(db, tx, actor.uid);
+    const requestRef = db.collection(C.transfers).doc(String(requestId));
+    const request = (await tx.get(requestRef)).data();
+    if (!request || request.hid !== hid || request.status !== "pending") {
+      throw new MemberError("That request isn't waiting any more.", 404);
+    }
+    const requester: Actor = { uid: request.uid, email: request.email };
+    const linkRef = db.collection(C.links).doc(requester.uid);
+    const alreadyLinked = (await tx.get(linkRef)).exists;
+    const decided = { decidedAt: Timestamp.now(), decidedBy: actor.email };
+    if (!approve) {
+      tx.update(requestRef, { status: "declined", ...decided });
+      return "declined";
+    }
+    if (alreadyLinked) {
+      tx.update(requestRef, { status: "stale", ...decided });
+      return "stale";
+    }
+    const { people, person, change } = joinPeople(household, requester, { personId: request.personId }, true);
+    tx.update(ref, { people, ownerUid: requester.uid, ...stamp(actor.email) });
+    tx.set(linkRef, { hid, personId: person.id, at: Timestamp.now() });
+    tx.update(requestRef, { status: "approved", ...decided });
+    logEvent(tx, db, { type: "owner-transfer", actor: requester, hid, person, by: actor.email });
+    logChange(tx, db, {
+      hid,
+      actor,
+      action: "approve-transfer",
+      changes: [change, { field: "ownerUid", from: actor.uid, to: requester.uid }],
+    });
     return "approved";
   });
   if (outcome === "stale") throw new MemberError("They've already joined a family.", 409);

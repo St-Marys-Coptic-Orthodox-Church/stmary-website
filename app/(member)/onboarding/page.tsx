@@ -24,6 +24,11 @@ export default async function OnboardingPage() {
             Thank you. Your family&apos;s details are with the clergy, who will add you to the directory. Once they do,
             sign in again to see your family here.
           </Notice>
+        ) : state.pendingTransfer ? (
+          <Notice>
+            Your request was sent to your family&apos;s account holder. Once they approve it, you&apos;ll see your family
+            here. If you have questions, contact the church office.
+          </Notice>
         ) : (
           <>
             {state.pendingRequest && <RequestSent />}

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { api } from "@/lib/members/firebaseClient";
 import type { MemberFamily, MemberPerson } from "@/lib/members/logic";
+import type { OwnerRequests } from "@/lib/members/store";
 import SignOutButton from "./SignOutButton";
 import {
   Card,
@@ -16,9 +17,23 @@ import {
   secondaryButton,
 } from "./ui";
 
-type Request = { id: string; first: string; last: string; email: string };
-type PersonDraft = Pick<MemberPerson, "first" | "last" | "dob" | "phone" | "email">;
+type EditableField = "first" | "last" | "nickname" | "copticName" | "dob" | "phone" | "email" | "occupation" | "interests";
+type PersonDraft = Pick<MemberPerson, EditableField>;
 type NewChild = { first: string; last: string; relation: string; dob: string };
+
+const ADULT_FIELDS: EditableField[] = ["first", "last", "nickname", "copticName", "dob", "phone", "email", "occupation", "interests"];
+const CHILD_FIELDS: EditableField[] = ["first", "last", "nickname", "copticName", "dob"];
+const LABELS: Record<EditableField, string> = {
+  first: "First name",
+  last: "Last name",
+  nickname: "Nickname",
+  copticName: "Coptic name",
+  dob: "Birthday",
+  phone: "Phone",
+  email: "Email",
+  occupation: "Occupation",
+  interests: "Interests",
+};
 
 function formatBirthday(dob: string) {
   if (!dob) return "";
@@ -34,7 +49,7 @@ export default function FamilyView({
   initialRequests,
 }: {
   initialFamily: MemberFamily;
-  initialRequests: Request[];
+  initialRequests: OwnerRequests;
 }) {
   const [family, setFamily] = useState(initialFamily);
   const [editing, setEditing] = useState(false);
@@ -64,11 +79,9 @@ export default function FamilyView({
               <h2 className="font-display text-2xl text-ink">Household</h2>
               <p className="mt-1 text-[0.9375rem] text-ink-2">{address || "No address on file"}</p>
             </div>
-            {family.canManage && (
-              <button type="button" className={secondaryButton} onClick={() => setEditing(true)}>
-                Edit
-              </button>
-            )}
+            <button type="button" className={secondaryButton} onClick={() => setEditing(true)}>
+              {family.isOwner ? "Edit" : "Edit my details"}
+            </button>
           </div>
           <ul className="divide-y divide-hairline">
             {family.people.map((p) => (
@@ -76,6 +89,7 @@ export default function FamilyView({
                 <p className="text-[0.9375rem] font-medium text-ink">
                   {p.first} {p.last}
                   {p.me && <span className="ms-2 text-xs font-normal text-ink-3">(you)</span>}
+                  {p.owner && <span className="ms-2 text-xs font-normal text-ink-3">account holder</span>}
                 </p>
                 <p className="mt-0.5 text-sm text-ink-2">
                   {[RELATION_LABELS[p.relation] ?? p.relation, formatBirthday(p.dob), p.phone, p.email]
@@ -85,19 +99,18 @@ export default function FamilyView({
               </li>
             ))}
           </ul>
-          {!family.canManage && (
-            <p className="mt-4 text-sm text-ink-3">
-              The head of your family or their spouse can update these details. To change anything else, contact the
-              church office.
-            </p>
-          )}
+          <p className="mt-4 text-sm text-ink-3">
+            {family.isOwner
+              ? "As the family's account holder, you can update the address, your own details, and anyone who hasn't signed in yet. Members who have signed in update their own."
+              : "You can update your own details. The family's account holder updates the address and anyone who hasn't signed in yet."}
+          </p>
         </Card>
       )}
 
-      {family.canManage && !editing && (
+      {family.isOwner && !editing && (
         <>
           <Invite />
-          <JoinRequests initial={initialRequests} family={family} onFamily={setFamily} />
+          <Requests initial={initialRequests} family={family} onFamily={setFamily} />
         </>
       )}
 
@@ -115,15 +128,16 @@ function EditFamily({
   onCancel: () => void;
   onSaved: (family: MemberFamily) => void;
 }) {
+  const editable = family.people.filter((p) => p.editable);
   const [addr, setAddr] = useState({ street: family.street, city: family.city, state: family.state, zip: family.zip });
   const [people, setPeople] = useState<Record<string, PersonDraft>>(() =>
-    Object.fromEntries(family.people.map((p) => [p.id, { first: p.first, last: p.last, dob: p.dob, phone: p.phone, email: p.email }])),
+    Object.fromEntries(editable.map((p) => [p.id, Object.fromEntries(ADULT_FIELDS.map((f) => [f, p[f]])) as PersonDraft])),
   );
   const [children, setChildren] = useState<NewChild[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const setPerson = (id: string, field: keyof PersonDraft, value: string) =>
+  const setPerson = (id: string, field: EditableField, value: string) =>
     setPeople((all) => ({ ...all, [id]: { ...all[id], [field]: value } }));
 
   async function save(event: React.FormEvent) {
@@ -131,19 +145,17 @@ function EditFamily({
     setBusy(true);
     setError("");
     // Send only what changed.
-    const changed = family.people
+    const changed = editable
       .map((p) => {
         const d = people[p.id];
-        const fields = (p.adult ? ["phone", "email"] : ["first", "last", "dob", "phone", "email"]) as (keyof PersonDraft)[];
-        const diff = Object.fromEntries(fields.filter((f) => d[f] !== p[f]).map((f) => [f, d[f]]));
+        const diff = Object.fromEntries(ADULT_FIELDS.filter((f) => d[f] !== p[f]).map((f) => [f, d[f]]));
         return Object.keys(diff).length ? { id: p.id, ...diff } : null;
       })
       .filter(Boolean);
     try {
       const { family: next } = await api<{ family: MemberFamily }>("/api/member/family", "PATCH", {
-        address: addr,
+        ...(family.isOwner ? { address: addr, addChildren: children } : {}),
         people: changed,
-        addChildren: children,
       });
       onSaved(next);
     } catch (e) {
@@ -154,28 +166,30 @@ function EditFamily({
 
   return (
     <form onSubmit={save} className="space-y-8">
-      <Card>
-        <h2 className="mb-4 font-display text-2xl text-ink">Address</h2>
-        <div className="grid gap-4 sm:grid-cols-6">
-          <Field label="Street" className="sm:col-span-6">
-            <input className={inputClass} value={addr.street} onChange={(e) => setAddr({ ...addr, street: e.target.value })} />
-          </Field>
-          <Field label="City" className="sm:col-span-3">
-            <input className={inputClass} value={addr.city} onChange={(e) => setAddr({ ...addr, city: e.target.value })} />
-          </Field>
-          <Field label="State" className="sm:col-span-1">
-            <input className={inputClass} value={addr.state} onChange={(e) => setAddr({ ...addr, state: e.target.value })} />
-          </Field>
-          <Field label="ZIP code" className="sm:col-span-2">
-            <input className={inputClass} value={addr.zip} onChange={(e) => setAddr({ ...addr, zip: e.target.value })} />
-          </Field>
-        </div>
-      </Card>
+      {family.isOwner && (
+        <Card>
+          <h2 className="mb-4 font-display text-2xl text-ink">Address</h2>
+          <div className="grid gap-4 sm:grid-cols-6">
+            <Field label="Street" className="sm:col-span-6">
+              <input className={inputClass} value={addr.street} onChange={(e) => setAddr({ ...addr, street: e.target.value })} />
+            </Field>
+            <Field label="City" className="sm:col-span-3">
+              <input className={inputClass} value={addr.city} onChange={(e) => setAddr({ ...addr, city: e.target.value })} />
+            </Field>
+            <Field label="State" className="sm:col-span-1">
+              <input className={inputClass} value={addr.state} onChange={(e) => setAddr({ ...addr, state: e.target.value })} />
+            </Field>
+            <Field label="ZIP code" className="sm:col-span-2">
+              <input className={inputClass} value={addr.zip} onChange={(e) => setAddr({ ...addr, zip: e.target.value })} />
+            </Field>
+          </div>
+        </Card>
+      )}
 
       <Card>
-        <h2 className="mb-4 font-display text-2xl text-ink">People</h2>
+        <h2 className="mb-4 font-display text-2xl text-ink">{family.isOwner ? "People" : "Your details"}</h2>
         <div className="space-y-6">
-          {family.people.map((p) => {
+          {editable.map((p) => {
             const d = people[p.id];
             return (
               <fieldset key={p.id} className="border-t border-hairline pt-4 first:border-0 first:pt-0">
@@ -183,29 +197,26 @@ function EditFamily({
                   {p.first} {p.last} <span className="font-normal text-ink-3">· {RELATION_LABELS[p.relation] ?? p.relation}</span>
                 </legend>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  {!p.adult && (
-                    <>
-                      <Field label="First name">
-                        <input className={inputClass} required value={d.first} onChange={(e) => setPerson(p.id, "first", e.target.value)} />
-                      </Field>
-                      <Field label="Last name">
-                        <input className={inputClass} required value={d.last} onChange={(e) => setPerson(p.id, "last", e.target.value)} />
-                      </Field>
-                      <Field label="Birthday">
-                        {d.dob.startsWith("--") ? (
-                          <input className={inputClass} type="date" onChange={(e) => setPerson(p.id, "dob", e.target.value)} />
-                        ) : (
-                          <input className={inputClass} type="date" value={d.dob} onChange={(e) => setPerson(p.id, "dob", e.target.value)} />
-                        )}
-                      </Field>
-                    </>
-                  )}
-                  <Field label="Phone">
-                    <input className={inputClass} type="tel" value={d.phone} onChange={(e) => setPerson(p.id, "phone", e.target.value)} />
-                  </Field>
-                  <Field label="Email">
-                    <input className={inputClass} type="email" value={d.email} onChange={(e) => setPerson(p.id, "email", e.target.value)} />
-                  </Field>
+                  {(p.adult ? ADULT_FIELDS : CHILD_FIELDS).map((f) => (
+                    <Field key={f} label={LABELS[f]}>
+                      {f === "dob" ? (
+                        <input
+                          className={inputClass}
+                          type="date"
+                          value={d.dob.startsWith("--") ? "" : d.dob}
+                          onChange={(e) => setPerson(p.id, "dob", e.target.value)}
+                        />
+                      ) : (
+                        <input
+                          className={inputClass}
+                          type={f === "email" ? "email" : f === "phone" ? "tel" : "text"}
+                          required={f === "first" || f === "last"}
+                          value={d[f]}
+                          onChange={(e) => setPerson(p.id, f, e.target.value)}
+                        />
+                      )}
+                    </Field>
+                  ))}
                 </div>
               </fieldset>
             );
@@ -247,13 +258,15 @@ function EditFamily({
               </button>
             </fieldset>
           ))}
-          <button
-            type="button"
-            className={linkButton}
-            onClick={() => setChildren([...children, { first: "", last: family.people[0]?.last ?? "", relation: "", dob: "" }])}
-          >
-            + Add a child
-          </button>
+          {family.isOwner && (
+            <button
+              type="button"
+              className={linkButton}
+              onClick={() => setChildren([...children, { first: "", last: family.people[0]?.last ?? "", relation: "", dob: "" }])}
+            >
+              + Add a child
+            </button>
+          )}
         </div>
       </Card>
 
@@ -319,31 +332,38 @@ function Invite() {
           Create invite link
         </button>
       )}
-      {error && <div className="mt-3"><Notice tone="error">{error}</Notice></div>}
+      {error && (
+        <div className="mt-3">
+          <Notice tone="error">{error}</Notice>
+        </div>
+      )}
     </Card>
   );
 }
 
-function JoinRequests({
+function Requests({
   initial,
   family,
   onFamily,
 }: {
-  initial: Request[];
+  initial: OwnerRequests;
   family: MemberFamily;
   onFamily: (f: MemberFamily) => void;
 }) {
   const [requests, setRequests] = useState(initial);
   const [error, setError] = useState("");
-  if (requests.length === 0) return null;
-  const claimable = family.people.filter((p) => p.adult && !p.linked);
+  if (requests.join.length === 0 && requests.transfer.length === 0) return null;
+  // Join requests link to anyone unlinked except the head or spouse; those change hands by transfer.
+  const claimable = family.people.filter((p) => p.adult && !p.linked && p.relation !== "head" && p.relation !== "spouse");
 
   async function decide(id: string, decision: Record<string, unknown>) {
     setError("");
     try {
       await api("/api/member/join-requests", "POST", { id, ...decision });
-      setRequests((all) => all.filter((r) => r.id !== id));
+      setRequests((all) => ({ join: all.join.filter((r) => r.id !== id), transfer: all.transfer.filter((r) => r.id !== id) }));
       if (decision.approve) {
+        // After approving a transfer this member is no longer the owner; reload to show that.
+        if (decision.kind === "transfer") return window.location.reload();
         const { family: next } = await api<{ family: MemberFamily }>("/api/member/family", "GET");
         onFamily(next);
       }
@@ -354,9 +374,26 @@ function JoinRequests({
 
   return (
     <Card>
-      <h2 className="font-display text-2xl text-ink">Requests to join your family</h2>
+      <h2 className="font-display text-2xl text-ink">Requests waiting for you</h2>
       <ul className="mt-4 divide-y divide-hairline">
-        {requests.map((r) => (
+        {requests.transfer.map((r) => (
+          <li key={r.id} className="py-4">
+            <p className="text-[0.9375rem] text-ink">
+              <span className="font-medium">{r.email}</span> says they are {r.personName || "a listed person"}. If you
+              approve, they&apos;ll be linked to {r.personName || "that person"} and become the family&apos;s account
+              holder; you&apos;ll stay in the family as a member.
+            </p>
+            <div className="mt-3 flex gap-3">
+              <button type="button" className={primaryButton} onClick={() => decide(r.id, { kind: "transfer", approve: true })}>
+                Approve
+              </button>
+              <button type="button" className={secondaryButton} onClick={() => decide(r.id, { kind: "transfer", approve: false })}>
+                Decline
+              </button>
+            </div>
+          </li>
+        ))}
+        {requests.join.map((r) => (
           <RequestRow key={r.id} request={r} claimable={claimable} onDecide={(d) => decide(r.id, d)} />
         ))}
       </ul>
@@ -370,7 +407,7 @@ function RequestRow({
   claimable,
   onDecide,
 }: {
-  request: Request;
+  request: OwnerRequests["join"][number];
   claimable: MemberPerson[];
   onDecide: (decision: Record<string, unknown>) => void;
 }) {
@@ -394,7 +431,11 @@ function RequestRow({
         </Field>
         {who === "new" && (
           <Field label="Relation to the head of family">
-            <RelationSelect value={relation} onChange={setRelation} options={Object.keys(RELATION_LABELS).filter((r) => r !== "head")} />
+            <RelationSelect
+              value={relation}
+              onChange={setRelation}
+              options={Object.keys(RELATION_LABELS).filter((r) => r !== "head" && r !== "spouse")}
+            />
           </Field>
         )}
       </div>

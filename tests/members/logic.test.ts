@@ -3,6 +3,7 @@
 import { describe, expect, test } from "vitest";
 import {
   applyFamilyEdit,
+  canEditPerson,
   claimablePeople,
   cleanJoinRequest,
   cleanNewAdult,
@@ -10,9 +11,11 @@ import {
   findEmailMatches,
   findParentHousehold,
   isAdult,
+  isOwner,
   memberView,
   MemberError,
   normalizeEmail,
+  ownerUid,
   type StoredHousehold,
 } from "@/lib/members/logic";
 import { afterSignIn, safeNext } from "@/lib/members/paths";
@@ -92,57 +95,95 @@ describe("matching a sign-in", () => {
     expect(matches).toHaveLength(2);
   });
 
-  test("a parent's email finds the family only through the head or spouse", () => {
+  test("a join request finds the one family with an adult who has the parent's email", () => {
     const list = [{ id: "h1", data: family() }];
-    expect(findParentHousehold(list, "MARINA@example.com")).toBe("h1");
-    expect(findParentHousehold(list, "kyrillos@example.com")).toBeNull();
-    expect(findParentHousehold(list, "nobody@example.com")).toBeNull();
+    expect(findParentHousehold(list, "MARINA@example.com", ON)).toBe("h1");
+    expect(findParentHousehold(list, "kyrillos@example.com", ON)).toBe("h1");
+    expect(findParentHousehold(list, "abanoub@example.com", ON)).toBeNull(); // reposed
+    expect(findParentHousehold(list, "nobody@example.com", ON)).toBeNull();
+    expect(findParentHousehold([...list, { id: "h2", data: family() }], "marina@example.com", ON)).toBeNull();
+  });
+});
+
+/** The family with Bishoy (head) as owner and Kyrillos (adult son) linked as a regular member. */
+function linkedFamily(): StoredHousehold {
+  const h = family();
+  h.people![0].uid = "uid-bishoy";
+  h.people![2].uid = "uid-kyrillos";
+  h.ownerUid = "uid-bishoy";
+  return h;
+}
+
+describe("owners", () => {
+  test("the owner is the linked, living account in ownerUid", () => {
+    const h = linkedFamily();
+    expect(isOwner(h, "uid-bishoy")).toBe(true);
+    expect(isOwner(h, "uid-kyrillos")).toBe(false);
+    expect(ownerUid({ ...h, ownerUid: "uid-gone" })).toBeNull();
+    expect(ownerUid({ ...h, archived: true })).toBeNull();
+  });
+
+  test("the owner edits themselves and unlinked people; members edit only themselves", () => {
+    const h = linkedFamily();
+    const [bishoy, marina, kyrillos, demiana] = h.people!;
+    expect(canEditPerson(h, "uid-bishoy", bishoy)).toBe(true);
+    expect(canEditPerson(h, "uid-bishoy", marina)).toBe(true); // hasn't signed in
+    expect(canEditPerson(h, "uid-bishoy", demiana)).toBe(true); // a child
+    expect(canEditPerson(h, "uid-bishoy", kyrillos)).toBe(false); // linked: his own
+    expect(canEditPerson(h, "uid-kyrillos", kyrillos)).toBe(true);
+    expect(canEditPerson(h, "uid-kyrillos", demiana)).toBe(false);
+    expect(canEditPerson(h, "uid-kyrillos", bishoy)).toBe(false);
   });
 });
 
 describe("what a member sees", () => {
   test("only allowlisted fields, no pastoral or account data", () => {
-    const h = family();
-    h.people![0].uid = "uid-bishoy";
-    h.people![2].uid = "uid-kyrillos";
-    const view = memberView(h, "uid-bishoy", ON);
-    expect(view.canManage).toBe(true);
-    expect(Object.keys(view).sort()).toEqual(["canManage", "city", "people", "state", "street", "zip"]);
+    const view = memberView(linkedFamily(), "uid-bishoy", ON);
+    expect(view.isOwner).toBe(true);
+    expect(Object.keys(view).sort()).toEqual(["city", "isOwner", "people", "state", "street", "zip"]);
     for (const p of view.people) {
       expect(Object.keys(p).sort()).toEqual(
-        ["adult", "dob", "email", "first", "id", "last", "linked", "me", "phone", "relation"].sort(),
+        ["adult", "copticName", "dob", "editable", "email", "first", "id", "interests", "last", "linked", "me",
+          "nickname", "occupation", "owner", "phone", "relation"].sort(),
       );
     }
     const json = JSON.stringify(view);
-    for (const secret of ["uid-kyrillos", "uid-bishoy", "Deacon", "statusHistory", "SMC", "Engineer", "\"lat\"", "\"unlisted\""]) {
+    for (const secret of ["uid-kyrillos", "uid-bishoy", "Deacon", "statusHistory", "SMC", "\"lat\"", "\"unlisted\"", "ownerUid"]) {
       expect(json).not.toContain(secret);
     }
     expect(view.people.map((p) => p.id)).not.toContain("p5"); // reposed
-    expect(view.people.find((p) => p.id === "p3")).toMatchObject({ linked: true, me: false, adult: true });
-    expect(view.people.find((p) => p.id === "p6")?.dob).toBe("--04-02");
+    expect(view.people.find((p) => p.id === "p1")).toMatchObject({ me: true, owner: true, editable: true, occupation: "Engineer" });
+    expect(view.people.find((p) => p.id === "p3")).toMatchObject({ linked: true, me: false, owner: false, editable: false });
+    // bmonth is 0-based: 4 is May.
+    expect(view.people.find((p) => p.id === "p6")?.dob).toBe("--05-02");
   });
 
-  test("a son can see his family but not manage it", () => {
-    const h = family();
-    h.people![2].uid = "uid-kyrillos";
-    expect(memberView(h, "uid-kyrillos", ON).canManage).toBe(false);
+  test("a linked son sees his family, may edit only himself, and isn't the owner", () => {
+    const view = memberView(linkedFamily(), "uid-kyrillos", ON);
+    expect(view.isOwner).toBe(false);
+    expect(view.people.filter((p) => p.editable).map((p) => p.id)).toEqual(["p3"]);
   });
 
-  test("claimable people are living, unlinked adults", () => {
+  test("claimable people are living, unlinked adults; heads and spouses need approval", () => {
     const h = family();
-    h.people![1].uid = "uid-marina";
-    expect(claimablePeople(h, ON).map((p) => p.id)).toEqual(["p1", "p3"]);
+    h.people![0].uid = "uid-bishoy";
+    expect(claimablePeople(h, ON)).toEqual([
+      { id: "p2", first: "Marina", last: "Testfamily", needsApproval: true },
+      { id: "p3", first: "Kyrillos", last: "Testfamily", needsApproval: false },
+    ]);
   });
 });
 
 describe("family edits", () => {
-  test("address, phones, emails and children change; everything else is kept", () => {
+  test("the owner changes the address, themselves, unlinked people and children; everything else is kept", () => {
     const { address, people, changes } = applyFamilyEdit(
-      family(),
+      linkedFamily(),
+      "uid-bishoy",
       {
         address: { street: "99 New Road", city: "Testville", state: "IL", zip: "60001" },
         people: [
-          { id: "p1", phone: "555-0199", email: "NEW@example.com", first: "Hacked", relation: "spouse", status: "moved" },
+          { id: "p1", phone: "555-0199", email: "NEW@example.com", occupation: "Teacher", relation: "spouse", status: "moved" },
+          { id: "p2", phone: "555-0222" },
           { id: "p4", first: "Demi", dob: "2015-09-10" },
         ],
         addChildren: [{ first: "Mariam", last: "Testfamily", relation: "daughter", dob: "2024-01-01" }],
@@ -152,34 +193,74 @@ describe("family edits", () => {
     );
     expect(address).toEqual({ street: "99 New Road", city: "Testville", state: "IL", zip: "60001" });
     const p1 = people.find((p) => p.id === "p1")!;
-    expect(p1).toMatchObject({ phone: "555-0199", email: "new@example.com", first: "Bishoy", relation: "head", status: "active", rank: "Deacon" });
+    expect(p1).toMatchObject({ phone: "555-0199", email: "new@example.com", occupation: "Teacher", relation: "head", status: "active", rank: "Deacon" });
     expect(p1.statusHistory).toEqual([{ status: "active", date: "2020-01-01" }]);
+    expect(people.find((p) => p.id === "p2")?.phone).toBe("555-0222");
     expect(people.find((p) => p.id === "p4")).toMatchObject({ first: "Demi", dob: "2015-09-10" });
     const added = people.at(-1)!;
     expect(added).toMatchObject({ first: "Mariam", relation: "daughter", dob: "2024-01-01", status: "active" });
     expect(added.id).toMatch(/^w[0-9a-f]{15}$/);
-    expect(changes.map((c) => c.field)).toEqual(["street", "zip", "phone", "email", "first", "dob", "added"]);
+    expect(changes.map((c) => c.field)).toEqual(["street", "zip", "phone", "email", "occupation", "phone", "first", "dob", "added"]);
   });
 
-  test("adults' names and birthdays can't be changed here", () => {
-    const { people, changes } = applyFamilyEdit(family(), { people: [{ id: "p3", first: "Other", dob: "2010-01-01" }] }, ON);
-    expect(people.find((p) => p.id === "p3")).toMatchObject({ first: "Kyrillos", dob: "2004-06-01" });
+  test("a linked member edits every editable part of their own record", () => {
+    const { people } = applyFamilyEdit(
+      linkedFamily(),
+      "uid-kyrillos",
+      { people: [{ id: "p3", first: "Kero", nickname: "K", dob: "2004-06-02", occupation: "Student", interests: "Choir", phone: "555-0333" }] },
+      ON,
+    );
+    expect(people.find((p) => p.id === "p3")).toMatchObject({
+      first: "Kero", nickname: "K", dob: "2004-06-02", occupation: "Student", interests: "Choir", phone: "555-0333", uid: "uid-kyrillos",
+    });
+  });
+
+  test("nobody edits another linked member, not even the owner", () => {
+    expect(() => applyFamilyEdit(linkedFamily(), "uid-bishoy", { people: [{ id: "p3", phone: "1" }] }, ON)).toThrow(/only change your own/);
+    expect(() => applyFamilyEdit(linkedFamily(), "uid-kyrillos", { people: [{ id: "p1", email: "x@example.com" }] }, ON)).toThrow(/only change your own/);
+  });
+
+  test("a member who isn't the owner can't change the address, unlinked people or children", () => {
+    const h = linkedFamily();
+    expect(() => applyFamilyEdit(h, "uid-kyrillos", { address: { street: "Elsewhere" } }, ON)).toThrow(/account holder/);
+    expect(() => applyFamilyEdit(h, "uid-kyrillos", { people: [{ id: "p4", first: "Other" }] }, ON)).toThrow(/account holder/);
+    expect(() => applyFamilyEdit(h, "uid-kyrillos", { people: [{ id: "p2", phone: "1" }] }, ON)).toThrow(/account holder/);
+    expect(() =>
+      applyFamilyEdit(h, "uid-kyrillos", { addChildren: [{ first: "A", last: "B", relation: "son", dob: "2020-01-01" }] }, ON),
+    ).toThrow(/account holder/);
+    try {
+      applyFamilyEdit(h, "uid-kyrillos", { address: { street: "Elsewhere" } }, ON);
+    } catch (e) {
+      expect((e as MemberError).status).toBe(403);
+    }
+  });
+
+  test("sending back unchanged values is fine for anyone", () => {
+    const h = linkedFamily();
+    const { changes } = applyFamilyEdit(
+      h,
+      "uid-kyrillos",
+      { address: { street: "12 Example Lane", city: "Testville", state: "IL", zip: "60000" }, people: [{ id: "p1", phone: "555-0100" }, { id: "p6", dob: "--05-02" }] },
+      ON,
+    );
     expect(changes).toEqual([]);
   });
 
-  test("a birthday without a year, sent back unchanged, stays", () => {
-    const { changes } = applyFamilyEdit(family(), { people: [{ id: "p6", dob: "--04-02" }] }, ON);
-    expect(changes).toEqual([]);
+  test("a member can't make themselves a child", () => {
+    expect(() => applyFamilyEdit(linkedFamily(), "uid-kyrillos", { people: [{ id: "p3", dob: "2015-01-01" }] }, ON)).toThrow(/adults/);
   });
 
   test("adults can't be added as children, and bad values are refused", () => {
-    expect(() => applyFamilyEdit(family(), { addChildren: [{ first: "A", last: "B", relation: "son", dob: "2000-01-01" }] }, ON)).toThrow(MemberError);
-    expect(() => applyFamilyEdit(family(), { addChildren: [{ first: "A", last: "B", relation: "spouse", dob: "2020-01-01" }] }, ON)).toThrow(MemberError);
-    expect(() => applyFamilyEdit(family(), { people: [{ id: "p1", email: "not an email" }] }, ON)).toThrow(MemberError);
-    expect(() => applyFamilyEdit(family(), { people: [{ id: "p4", dob: "2030-01-01" }] }, ON)).toThrow(MemberError);
-    expect(() => applyFamilyEdit(family(), { address: { street: "x".repeat(301) } }, ON)).toThrow(MemberError);
+    const h = linkedFamily();
+    expect(() => applyFamilyEdit(h, "uid-bishoy", { addChildren: [{ first: "A", last: "B", relation: "son", dob: "2000-01-01" }] }, ON)).toThrow(MemberError);
+    expect(() => applyFamilyEdit(h, "uid-bishoy", { addChildren: [{ first: "A", last: "B", relation: "spouse", dob: "2020-01-01" }] }, ON)).toThrow(MemberError);
+    expect(() => applyFamilyEdit(h, "uid-bishoy", { people: [{ id: "p1", email: "not an email" }] }, ON)).toThrow(MemberError);
+    expect(() => applyFamilyEdit(h, "uid-bishoy", { people: [{ id: "p4", dob: "2030-01-01" }] }, ON)).toThrow(MemberError);
+    expect(() => applyFamilyEdit(h, "uid-bishoy", { people: [{ id: "p1", first: "" }] }, ON)).toThrow(MemberError);
+    expect(() => applyFamilyEdit(h, "uid-bishoy", { address: { street: "x".repeat(301) } }, ON)).toThrow(MemberError);
   });
 });
+
 
 describe("onboarding, joining and requests", () => {
   test("onboarding uses the signed-in email for the first person", () => {
@@ -206,10 +287,11 @@ describe("onboarding, joining and requests", () => {
     expect(() => cleanOnboarding({ people: [] }, "a@example.com", ON)).toThrow(MemberError);
   });
 
-  test("joining as a new person: an adult, never the head, with the signed-in email", () => {
+  test("joining as a new person: an adult, never head or spouse, with the signed-in email", () => {
     const p = cleanNewAdult({ first: "Mark", last: "Testfamily", relation: "son", dob: "2000-01-01", email: "x@example.com" }, "mark@example.com", ON);
     expect(p).toMatchObject({ relation: "son", email: "mark@example.com", status: "active" });
     expect(() => cleanNewAdult({ first: "M", last: "T", relation: "head", dob: "2000-01-01" }, "m@example.com", ON)).toThrow(MemberError);
+    expect(() => cleanNewAdult({ first: "M", last: "T", relation: "spouse", dob: "2000-01-01" }, "m@example.com", ON)).toThrow(MemberError);
     expect(() => cleanNewAdult({ first: "M", last: "T", relation: "son", dob: "2012-01-01" }, "m@example.com", ON)).toThrow(/adults/);
   });
 

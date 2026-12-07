@@ -1,9 +1,19 @@
 // Pure rules for members of the parish directory: who matches a sign-in, who
-// counts as an adult, what a member may see, and what they may change. No
-// Firestore here, so all of it can be unit-tested (tests/members/).
+// counts as an adult, who owns a family, what a member may see, and what they
+// may change. No Firestore here, so all of it can be unit-tested
+// (tests/members/).
 //
 // The stored shapes mirror cms/src/directory/types.ts, which is the data
 // contract with the CMS. Only the fields this file needs are listed.
+//
+// Who may change what:
+// - Every linked member edits their own person record (names, phone, email,
+//   birthday, occupation, interests), and never another linked member's.
+// - The family's owner (household.ownerUid: the first member to link, or whoever
+//   ownership was passed to) also edits the address and the people nobody has
+//   linked (children, adults who haven't signed up), adds children, invites,
+//   and approves join and transfer requests.
+// - Pastoral data (status, ranks, engagement, visits) is never shown or edited.
 
 export type Relation =
   | "head" | "spouse" | "son" | "daughter" | "father" | "mother" | "brother" | "sister"
@@ -21,6 +31,7 @@ export type StoredPerson = {
   last?: string;
   relation?: string;
   dob?: string;
+  /** 0-based, as the old app stored it: 0 is January. */
   bmonth?: number | "";
   bday?: number | "";
   phone?: string;
@@ -36,6 +47,8 @@ export type StoredHousehold = {
   state?: string;
   zip?: string;
   archived?: boolean;
+  /** The member account that owns the family on the website. */
+  ownerUid?: string;
   people?: StoredPerson[];
   [field: string]: unknown;
 };
@@ -45,14 +58,22 @@ export type MemberPerson = {
   id: string;
   first: string;
   last: string;
+  nickname: string;
+  copticName: string;
   relation: string;
   dob: string;
   phone: string;
   email: string;
+  occupation: string;
+  interests: string;
   adult: boolean;
   /** Someone has signed in as this person. Never the account itself. */
   linked: boolean;
   me: boolean;
+  /** This person's account owns the family. */
+  owner: boolean;
+  /** The signed-in member may edit this person. */
+  editable: boolean;
 };
 
 export type MemberFamily = {
@@ -61,8 +82,8 @@ export type MemberFamily = {
   state: string;
   zip: string;
   people: MemberPerson[];
-  /** The signed-in member is the head or spouse, so may edit and invite. */
-  canManage: boolean;
+  /** The signed-in member owns the family: edits the address and unlinked people, invites, approves. */
+  isOwner: boolean;
 };
 
 export class MemberError extends Error {
@@ -83,9 +104,11 @@ export function normalizeEmail(email: unknown): string {
   return typeof email === "string" ? email.trim().toLowerCase() : "";
 }
 
-const MANAGERS = new Set(["head", "spouse"]);
 // Without a birth date, these relations are taken to be adults.
 const ADULT_RELATIONS = new Set(["head", "spouse", "father", "mother", "grandfather", "grandmother"]);
+// Claiming one of these through an invite needs the owner's approval, and
+// makes the claimant the owner.
+const OWNER_RELATIONS = new Set(["head", "spouse"]);
 
 export function today(): string {
   return new Date().toISOString().slice(0, 10);
@@ -106,8 +129,8 @@ export function ageOn(dob: string, on: string): number {
 /**
  * Only adults (18+) get accounts. With a full birth date, that's the age.
  * Without one, heads, spouses, parents and grandparents count as adults and
- * everyone else doesn't: a son with no birth date on file can't link until a
- * parent adds it, or he can ask to join instead.
+ * everyone else doesn't: a son with no birth date on file can't link until one
+ * is added, but he can still use an invite or ask to join.
  */
 export function isAdult(person: Pick<StoredPerson, "dob" | "relation">, on = today()): boolean {
   if (isValidDay(person.dob)) return ageOn(person.dob, on) >= 18;
@@ -118,13 +141,31 @@ export function isLiving(person: Pick<StoredPerson, "status">): boolean {
   return person.status !== "reposed";
 }
 
-/** Children stay on their parents' record; their names and birthdays are the parents' to edit. */
-export function isChild(person: StoredPerson, on = today()): boolean {
-  return !isAdult(person, on);
+export function isOwnerRelation(person: Pick<StoredPerson, "relation">): boolean {
+  return OWNER_RELATIONS.has(person.relation ?? "");
 }
 
-export function canManage(person: StoredPerson | undefined): boolean {
-  return !!person && MANAGERS.has(person.relation ?? "");
+/** The person in this household linked to this account, if any. */
+export function personForUid(household: StoredHousehold, uid: string): StoredPerson | undefined {
+  if (household.archived || !uid) return undefined;
+  return (household.people ?? []).find((p) => p?.uid === uid && isLiving(p));
+}
+
+/** The owner's account, if the family has one that is still linked. */
+export function ownerUid(household: StoredHousehold): string | null {
+  const uid = household.ownerUid;
+  return typeof uid === "string" && personForUid(household, uid) ? uid : null;
+}
+
+export function isOwner(household: StoredHousehold, uid: string): boolean {
+  return ownerUid(household) === uid;
+}
+
+/** Who may edit a person: themselves, or the owner if nobody has linked them. */
+export function canEditPerson(household: StoredHousehold, viewerUid: string, person: StoredPerson): boolean {
+  if (!isLiving(person)) return false;
+  if (person.uid) return person.uid === viewerUid;
+  return isOwner(household, viewerUid);
 }
 
 // ---------------------------------------------------------------------------
@@ -157,21 +198,22 @@ export function findEmailMatches(
   return matches;
 }
 
-/** The person in this household already linked to this account, if any. */
-export function personForUid(household: StoredHousehold, uid: string): StoredPerson | undefined {
-  if (household.archived) return undefined;
-  return (household.people ?? []).find((p) => p?.uid === uid && isLiving(p));
-}
-
-/** Find the household of a parent (head or spouse) by email, for join requests. */
-export function findParentHousehold(households: { id: string; data: StoredHousehold }[], email: string): string | null {
+/**
+ * The family a join request is for: the one (and only one) with a living adult
+ * who has the parent's email. The request then goes to that family's owner.
+ */
+export function findParentHousehold(
+  households: { id: string; data: StoredHousehold }[],
+  email: string,
+  on = today(),
+): string | null {
   const wanted = normalizeEmail(email);
   if (!wanted) return null;
   const found = new Set<string>();
   for (const { id, data } of households) {
     if (data.archived) continue;
     for (const p of data.people ?? []) {
-      if (canManage(p) && isLiving(p) && normalizeEmail(p.email) === wanted) found.add(id);
+      if (isLiving(p) && isAdult(p, on) && normalizeEmail(p.email) === wanted) found.add(id);
     }
   }
   return found.size === 1 ? [...found][0] : null;
@@ -185,49 +227,58 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 function birthday(p: StoredPerson): string {
   if (isValidDay(p.dob)) return p.dob;
-  // Month and day without a year: shown as --MM-DD.
+  // Month and day without a year, shown as --MM-DD. bmonth is 0-based.
   if (typeof p.bmonth === "number" && typeof p.bday === "number") {
-    return `--${String(p.bmonth).padStart(2, "0")}-${String(p.bday).padStart(2, "0")}`;
+    return `--${String(p.bmonth + 1).padStart(2, "0")}-${String(p.bday).padStart(2, "0")}`;
   }
   return "";
 }
 
 /**
  * The member-safe view of a household: address, and for each living person
- * their name, relation, birthday and contact details. Built from an allowlist,
- * so status, ranks, engagement, other people's accounts and anything added to
- * the directory later never reach the browser.
+ * their names, relation, birthday, contact details, occupation and interests.
+ * Built from an allowlist, so status, ranks, engagement, other people's
+ * accounts and anything added to the directory later never reach the browser.
  */
 export function memberView(household: StoredHousehold, uid: string, on = today()): MemberFamily {
-  const me = personForUid(household, uid);
+  const owner = ownerUid(household);
   return {
     street: str(household.street),
     city: str(household.city),
     state: str(household.state),
     zip: str(household.zip),
-    canManage: canManage(me),
+    isOwner: owner === uid,
     people: (household.people ?? [])
       .filter((p) => p?.id && isLiving(p))
       .map((p) => ({
         id: p.id,
         first: str(p.first),
         last: str(p.last),
+        nickname: str(p.nickname),
+        copticName: str(p.copticName),
         relation: str(p.relation),
         dob: birthday(p),
         phone: str(p.phone),
         email: str(p.email),
+        occupation: str(p.occupation),
+        interests: str(p.interests),
         adult: isAdult(p, on),
         linked: !!p.uid,
-        me: p.uid === uid,
+        me: !!uid && p.uid === uid,
+        owner: !!owner && p.uid === owner,
+        editable: canEditPerson(household, uid, p),
       })),
   };
 }
 
-/** Names of the living adults nobody has linked yet: who an invitee may be. */
+/**
+ * Who an invitee may say they are: living adults nobody has linked. Heads and
+ * spouses are marked, because claiming one asks the owner first.
+ */
 export function claimablePeople(household: StoredHousehold, on = today()) {
   return (household.people ?? [])
     .filter((p) => p?.id && !p.uid && isLiving(p) && isAdult(p, on))
-    .map((p) => ({ id: p.id, first: str(p.first), last: str(p.last) }));
+    .map((p) => ({ id: p.id, first: str(p.first), last: str(p.last), needsApproval: isOwnerRelation(p) }));
 }
 
 // ---------------------------------------------------------------------------
@@ -345,14 +396,32 @@ export type EditResult = {
 
 const CHILD_ADD_RELATIONS = ["son", "daughter", "grandson", "granddaughter", "ward"] as const;
 
+/** The parts of a person members may edit, with how each is checked. */
+const PERSON_FIELDS: Record<string, (v: unknown, on: string) => string> = {
+  first: (v) => text(v, 100, "First name", true),
+  last: (v) => text(v, 100, "Last name", true),
+  nickname: (v) => text(v, 100, "Nickname"),
+  copticName: (v) => text(v, 100, "Coptic name"),
+  phone: (v) => text(v, 50, "Phone"),
+  email: (v) => email(v),
+  dob: (v, on) => day(v, "Birthday", on),
+  occupation: (v) => text(v, 200, "Occupation"),
+  interests: (v) => text(v, 500, "Interests"),
+};
+export const MEMBER_EDITABLE_FIELDS = Object.keys(PERSON_FIELDS);
+
+const NOT_YOURS = "You can only change your own details. Other members who have signed in update theirs.";
+const OWNER_ONLY = "Only the family's account holder can change that.";
+
 /**
- * Applies a head's or spouse's edit to a household. They may change the
- * address, everyone's phone and email, and children's names and birthdays,
- * and add children. Anything else in the request is ignored. Every other field
- * of each person is kept exactly as it was.
+ * Applies a member's edit to their household, following the rules at the top
+ * of this file. Fields that don't change are fine to send back; a change to
+ * anything the member may not edit is refused, not silently dropped. Every
+ * other field of each person is kept exactly as it was.
  */
-export function applyFamilyEdit(household: StoredHousehold, value: unknown, on = today()): EditResult {
+export function applyFamilyEdit(household: StoredHousehold, uid: string, value: unknown, on = today()): EditResult {
   const v = obj(value);
+  const owner = isOwner(household, uid);
   const changes: Change[] = [];
   const before: Address = {
     street: str(household.street),
@@ -364,6 +433,7 @@ export function applyFamilyEdit(household: StoredHousehold, value: unknown, on =
   for (const field of ["street", "city", "state", "zip"] as const) {
     if (address[field] !== before[field]) changes.push({ field, from: before[field], to: address[field] });
   }
+  if (changes.length && !owner) throw new MemberError(OWNER_ONLY, 403);
 
   const edits = new Map<string, Record<string, unknown>>();
   for (const raw of Array.isArray(v.people) ? v.people : []) {
@@ -373,27 +443,29 @@ export function applyFamilyEdit(household: StoredHousehold, value: unknown, on =
 
   const people = (household.people ?? []).map((person) => {
     const edit = edits.get(person.id);
-    if (!edit || !isLiving(person)) return person;
+    if (!edit) return person;
     const next: StoredPerson = { ...person };
-    const set = (field: string, to: string) => {
+    const personChanges: Change[] = [];
+    for (const [field, clean] of Object.entries(PERSON_FIELDS)) {
+      if (!(field in edit)) continue;
+      // A birthday without a year is shown as --MM-DD; sent back unchanged, it stays.
+      if (field === "dob" && edit.dob === birthday(person)) continue;
+      const to = clean(edit[field], on);
       const from = str(person[field]);
-      if (to === from) return;
-      changes.push({ personId: person.id, field, from, to });
+      if (to === from) continue;
+      personChanges.push({ personId: person.id, field, from, to });
       if (to) next[field] = to;
       else delete next[field];
-    };
-    if ("phone" in edit) set("phone", text(edit.phone, 50, "Phone"));
-    if ("email" in edit) set("email", email(edit.email));
-    if (isChild(person, on)) {
-      if ("first" in edit) set("first", text(edit.first, 100, "First name", true));
-      if ("last" in edit) set("last", text(edit.last, 100, "Last name", true));
-      // A birthday without a year is shown as --MM-DD; sent back unchanged, it stays.
-      if ("dob" in edit && edit.dob !== birthday(person)) set("dob", day(edit.dob, "Birthday", on));
     }
+    if (personChanges.length === 0) return person;
+    if (!canEditPerson(household, uid, person)) throw new MemberError(person.uid ? NOT_YOURS : OWNER_ONLY, 403);
+    if (person.uid === uid && !isAdult(next, on)) throw new MemberError("Accounts are for adults (18 and over).");
+    changes.push(...personChanges);
     return next;
   });
 
   const added = Array.isArray(v.addChildren) ? v.addChildren : [];
+  if (added.length && !owner) throw new MemberError(OWNER_ONLY, 403);
   for (const raw of added) {
     const c = obj(raw);
     const child: StoredPerson = compact({
@@ -417,6 +489,10 @@ export function applyFamilyEdit(household: StoredHousehold, value: unknown, on =
 
 // --- Joining a family ---------------------------------------------------------
 
+// New people who join are regular members, never head or spouse: those places
+// change hands only through a transfer the owner approves.
+const JOIN_RELATIONS = RELATIONS.filter((r) => !OWNER_RELATIONS.has(r));
+
 /** "Add me" when joining through an invite or an approved request. */
 export function cleanNewAdult(value: unknown, signedInEmail: string, on = today()): StoredPerson {
   const p = obj(value);
@@ -424,8 +500,7 @@ export function cleanNewAdult(value: unknown, signedInEmail: string, on = today(
     id: newPersonId(),
     first: text(p.first, 100, "First name", true),
     last: text(p.last, 100, "Last name", true),
-    // Nobody makes themselves the head of someone else's family.
-    relation: relation(p.relation, RELATIONS.filter((r) => r !== "head")),
+    relation: relation(p.relation, JOIN_RELATIONS),
     dob: day(p.dob, "Birthday", on, true),
     phone: text(p.phone, 50, "Phone"),
     email: normalizeEmail(signedInEmail),
@@ -453,5 +528,5 @@ export function cleanJoinRequest(value: unknown, on = today()): JoinRequestInput
 }
 
 export function cleanRelationForJoin(value: unknown): Relation {
-  return relation(value, RELATIONS.filter((r) => r !== "head"));
+  return relation(value, JOIN_RELATIONS);
 }
