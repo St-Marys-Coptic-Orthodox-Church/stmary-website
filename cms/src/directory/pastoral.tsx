@@ -1,7 +1,8 @@
 import React from "react";
 import type { CMSView } from "@firecms/core";
 import { canSeePastoral, type Role } from "../roles";
-import { DASHBOARD_PATH, DashboardView } from "./DashboardView";
+import { DASHBOARD_PATH, DashboardView, VISITS_PATH } from "./DashboardView";
+import { VisitsView } from "./VisitsView";
 
 /**
  * Dashboard and visits pages. Clergy and admins only: servants get none, and
@@ -17,6 +18,14 @@ export function pastoralViews(role: Role): CMSView[] {
             icon: "space_dashboard",
             group: "Directory",
             view: <DashboardView/>
+        },
+        {
+            path: VISITS_PATH,
+            name: "Pastoral visits",
+            description: "Log visits, follow-ups and families not visited in 12 months",
+            icon: "volunteer_activism",
+            group: "Directory",
+            view: <VisitsView/>
         }
     ];
 }
