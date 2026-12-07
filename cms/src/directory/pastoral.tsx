@@ -2,7 +2,8 @@ import React from "react";
 import type { CMSView } from "@firecms/core";
 import { canSeePastoral, type Role } from "../roles";
 import { DASHBOARD_PATH, DashboardView, VISITS_PATH } from "./DashboardView";
-import { MEMBER_ACTIVITY_PATH, MemberActivityView } from "./MemberActivityView";
+import { MEMBER_ACTIVITY_PATH } from "./memberActivity";
+import { MemberActivityView } from "./MemberActivityView";
 import { VisitsView } from "./VisitsView";
 
 /**

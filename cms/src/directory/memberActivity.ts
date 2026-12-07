@@ -7,6 +7,9 @@
  */
 import type { Household, Person } from "./types";
 
+/** Where the Member activity page lives in the CMS. */
+export const MEMBER_ACTIVITY_PATH = "directory/member-activity";
+
 /** A notice from memberEvents: someone linked, joined, or ownership moved. */
 export type MemberEvent = {
     id: string;

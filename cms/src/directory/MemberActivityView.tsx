@@ -35,8 +35,6 @@ import type { Household } from "./types";
 import { COLLECTIONS } from "./types";
 import { useClergy } from "./useClergy";
 
-export const MEMBER_ACTIVITY_PATH = "directory/member-activity";
-
 type TabKey = "decide" | "recent";
 
 const family = (hid: string) => ({ id: hid }) as Household;
