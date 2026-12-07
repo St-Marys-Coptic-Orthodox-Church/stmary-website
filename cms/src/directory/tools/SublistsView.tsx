@@ -8,7 +8,7 @@ import {
     type FilterContext, matching, members, rosterHTML, rosterRows, type SavedSublist, type SublistFilter, usesTier
 } from "../sublists";
 import { loadTiers, saveSublist, useLive } from "./data";
-import { Btn, download, Empty, inputClass, Note, Page, Panel, printPage, safeName, useNotify, useRun } from "./ui";
+import { Btn, download, Empty, inputClass, Note, Page, Panel, phoneFull, StackLabel, printPage, safeName, stackOnSmall, tap, useNotify, useRun } from "./ui";
 
 export function SublistsView() {
     const households = useLive<Household>(COLLECTIONS.households);
@@ -41,7 +41,7 @@ export function SublistsView() {
                         <thead><tr className="text-left"><th className="p-1">Name</th><th className="p-1">Type</th><th className="p-1">Members</th></tr></thead>
                         <tbody>{active.map(s => <tr key={s.id} className="border-t border-surface-200 dark:border-surface-700 cursor-pointer hover:bg-surface-100 dark:hover:bg-surface-800"
                                                     onClick={() => { setOpen(s.id); setBuilder(null); }}>
-                            <td className="p-1"><button className="font-semibold text-left">{s.name}</button></td>
+                            <td className={"p-1 " + tap}><button className="font-semibold text-left">{s.name}</button></td>
                             <td className="p-1">{s.type === "auto" ? "Auto-updating" : "Static"}</td>
                             <td className="p-1">{s.type === "auto" && usesTier(s.filter) && !tiers ? "…" : members(s, ctx).length}</td>
                         </tr>)}</tbody>
@@ -124,9 +124,9 @@ function Builder({ edit, ctx, tiersReady, onTier, onDone }: {
                 <option value="">Anywhere</option>{families.map(h => <option key={h.id} value={h.id}>{famLabel(h)}</option>)}</select></L>
             <L label="Within miles"><input className={inputClass} type="number" min="0" step="0.5" value={String(f.miles ?? 5)} onChange={set("miles")}/></L>
         </div>
-        <div className="text-sm flex flex-wrap gap-3 items-center">
+        <div className="text-sm flex flex-wrap gap-x-3 items-center">
             <Note>Status (leave all unchecked for everyone living):</Note>
-            {STATUSES.map(([k, l]) => <label key={k} className="flex items-center gap-1">
+            {STATUSES.map(([k, l]) => <label key={k} className={"flex items-center gap-1 " + tap}>
                 <input type="checkbox" checked={(f.status || []).includes(k)}
                        onChange={e => setF({ ...f, status: e.target.checked ? [...(f.status || []), k] : (f.status || []).filter(x => x !== k) })}/>{l}
             </label>)}
@@ -142,7 +142,7 @@ function Builder({ edit, ctx, tiersReady, onTier, onDone }: {
             {!waiting && <Note className="block">{m.slice(0, 25).map(x => fullName(x.p)).join(", ")}{m.length > 25 ? ", and " + (m.length - 25) + " more" : ""}</Note>}
         </div>
         {err && <Note className="text-red-600">{err}</Note>}
-        <div className="flex gap-2"><Btn onClick={save}>{edit ? "Save filter" : "Create sublist"}</Btn><Btn ghost onClick={() => onDone()}>Cancel</Btn></div>
+        <div className="flex flex-wrap gap-2"><Btn onClick={save}>{edit ? "Save filter" : "Create sublist"}</Btn><Btn ghost onClick={() => onDone()}>Cancel</Btn></div>
     </Panel>;
 }
 
@@ -169,22 +169,22 @@ function Detail({ s, ctx, tiersReady, onClose, onEdit }: { s: SavedSublist; ctx:
             <Btn ghost onClick={onClose}>Close</Btn>
         </div>
         {s.type !== "auto" && <div className="flex flex-col gap-1">
-            <label className="text-sm">Add a person <input className={inputClass + " ml-2 w-72"} type="search" placeholder="Type a name" value={q} onChange={e => setQ(e.target.value)}/></label>
+            <label className="text-sm max-sm:flex max-sm:flex-col max-sm:gap-1">Add a person <input className={inputClass + " sm:ml-2 w-72 " + phoneFull} type="search" placeholder="Type a name" value={q} onChange={e => setQ(e.target.value)}/></label>
             {q.trim() && (found.length ? found.map(x => <div key={x.p.id} className="text-sm flex items-center gap-2">
                 {fullName(x.p)} <Note>({famName(x.h)} family)</Note>
                 <Btn ghost onClick={() => setIds([...(s.memberIds || []), x.p.id])}>Add</Btn>
             </div>) : <Note>No match.</Note>)}
         </div>}
-        <div className="overflow-x-auto"><table className="w-full text-sm">
+        <div className="overflow-x-auto"><table className={"w-full text-sm " + stackOnSmall}>
             <thead><tr className="text-left"><th className="p-1">Name</th><th className="p-1">Age and grade</th><th className="p-1">Phone</th><th className="p-1">Family</th>{s.type !== "auto" && <th/>}</tr></thead>
             <tbody>{m.map(({ p, h }) => {
                 const a = age(p.dob), g = gradeLabel(gradeNum(p));
                 const kid = a !== null ? a < 19 : p.ageGroup === "Under 18";
                 return <tr key={h.id + p.id} className="border-t border-surface-200 dark:border-surface-700">
                     <td className="p-1 font-semibold">{fullName(p)}</td>
-                    <td className="p-1">{a !== null ? a : p.ageGroup || ""}{g && kid ? " · " + (g === "K" ? "Kindergarten" : g === "Pre-K" ? g : g + " grade") : ""}</td>
-                    <td className="p-1">{p.phone || ""}</td>
-                    <td className="p-1">{famName(h)}</td>
+                    <td className="p-1"><StackLabel>Age and grade</StackLabel>{a !== null ? a : p.ageGroup || ""}{g && kid ? " · " + (g === "K" ? "Kindergarten" : g === "Pre-K" ? g : g + " grade") : ""}</td>
+                    <td className="p-1 max-lg:empty:hidden">{p.phone && <StackLabel>Phone</StackLabel>}{p.phone || ""}</td>
+                    <td className="p-1"><StackLabel>Family</StackLabel>{famName(h)}</td>
                     {s.type !== "auto" && <td className="p-1"><Btn ghost onClick={() => setIds((s.memberIds || []).filter(i => i !== p.id))}>Remove</Btn></td>}
                 </tr>;
             })}</tbody>

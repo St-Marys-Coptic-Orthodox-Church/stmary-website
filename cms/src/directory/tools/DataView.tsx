@@ -11,7 +11,7 @@ import { findMatch } from "../matching";
 import { addr, famName, fullName, isoDay } from "../people";
 import { phoneListBody, phoneListHTML } from "../sublists";
 import { createHousehold, createIntake, loadBackup, useLive, useMe } from "./data";
-import { Btn, download, Empty, inputClass, Note, Page, Panel, printPage, useNotify, useRun } from "./ui";
+import { Btn, download, Empty, inputClass, Note, Page, Panel, printPage, tap, useNotify, useRun } from "./ui";
 
 export function DataView({ clergy }: { clergy: boolean }) {
     const households = useLive<Household>(COLLECTIONS.households);
@@ -108,9 +108,9 @@ function Import({ households, clergy }: { households: Household[]; clergy: boole
         <Note>Save your spreadsheet as CSV, one row per person. Rows with the same household value, or the same street and ZIP,
             become one family. Map locations are filled in from each family’s ZIP code. Engagement tiers are never imported.</Note>
         <div><Btn ghost onClick={() => download("directory-import-template.csv", templateCSV(), "text/csv")}>Download CSV template</Btn></div>
-        {clergy && <div className="flex flex-wrap gap-4 text-sm">
-            <label className="flex items-center gap-1"><input type="radio" name="imode" checked={mode === "direct"} onChange={() => setMode("direct")}/> Add directly to the directory</label>
-            <label className="flex items-center gap-1"><input type="radio" name="imode" checked={mode === "queue"} onChange={() => setMode("queue")}/> Send to the intake queue for review</label>
+        {clergy && <div className="flex flex-wrap gap-x-4 text-sm">
+            <label className={"flex items-center gap-1 " + tap}><input type="radio" name="imode" checked={mode === "direct"} onChange={() => setMode("direct")}/> Add directly to the directory</label>
+            <label className={"flex items-center gap-1 " + tap}><input type="radio" name="imode" checked={mode === "queue"} onChange={() => setMode("queue")}/> Send to the intake queue for review</label>
         </div>}
         <input key={inputKey} type="file" accept=".csv,text/csv" className={inputClass} aria-label="CSV file"
                onChange={e => read(e.target.files?.[0])}/>
@@ -126,7 +126,7 @@ function Import({ households, clergy }: { households: Household[]; clergy: boole
                     <td className="p-1">{matches[i] ? <span className="text-amber-700 dark:text-amber-400">Possible match: the {famName(matches[i]!)} family</span> : ""}</td>
                 </tr>)}</tbody>
             </table></div>
-            <div className="flex gap-2 items-center">
+            <div className="flex flex-wrap gap-2 items-center">
                 <Btn disabled={!!progress} onClick={save}>{queue ? `Send ${fams.length} to the intake queue` : `Add ${fams.length} famil${fams.length === 1 ? "y" : "ies"}`}</Btn>
                 <Btn ghost disabled={!!progress} onClick={reset}>Cancel</Btn>
                 {progress && <Note>{progress}</Note>}

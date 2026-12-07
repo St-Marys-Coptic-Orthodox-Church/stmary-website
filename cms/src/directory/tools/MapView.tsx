@@ -17,7 +17,7 @@ import { hasLocation, nearby, onMap, placeOf, zipCenter, zipLL } from "../geo";
 import { addr, esc, famLabel, famName, headOf, isoDay, live, PARISHES, parishMatch } from "../people";
 import { livingIds } from "../sublists";
 import { patchHousehold, saveSublist, useLive, useMe } from "./data";
-import { Btn, Empty, inputClass, Note, Page, Panel, useRun } from "./ui";
+import { Btn, Empty, inputClass, Note, Page, Panel, phoneFull, StackLabel, stackOnSmall, tap, useRun } from "./ui";
 
 const TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const ATTRIBUTION = "&copy; <a href=\"https://www.openstreetmap.org/copyright\" target=\"_blank\" rel=\"noopener\">OpenStreetMap</a> contributors";
@@ -51,7 +51,7 @@ export function MapView({ clergy }: { clergy: boolean }) {
         `${placed.length - noPlace.length} households on the map${approx ? `, ${approx} placed by ZIP code only` : ""}.`}>
         {households.error && <Empty>Couldn’t load the directory: {households.error}</Empty>}
         <div className="flex flex-wrap gap-2 items-center">
-            <select className={inputClass} value={parish} onChange={e => setParish(e.target.value)} aria-label="Sunday church">
+            <select className={inputClass + " " + phoneFull} value={parish} onChange={e => setParish(e.target.value)} aria-label="Sunday church">
                 <option value="">Any Sunday church</option>
                 {PARISHES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
                 <option value="unset">Sunday church not set</option>
@@ -144,7 +144,7 @@ function Nearby({ households, center, setCenter, within, setWithin, clergy }: {
     return <Panel title={<span id="nearby">Nearby families</span>}>
         <Note>Straight-line distance from a chosen family. Ten minutes by car is roughly 4 miles. Use Directions for the real drive time.</Note>
         <div className="flex flex-wrap gap-2 items-center">
-            <select className={inputClass + " max-w-96"} value={center} onChange={e => setCenter(e.target.value)} aria-label="Family">
+            <select className={inputClass + " max-w-96 " + phoneFull} value={center} onChange={e => setCenter(e.target.value)} aria-label="Family">
                 <option value="">Choose a family…</option>
                 {families.map(h => <option key={h.id} value={h.id}>{famLabel(h)}</option>)}
             </select>
@@ -156,14 +156,14 @@ function Nearby({ households, center, setCenter, within, setWithin, clergy }: {
         {c && r && <>
             {!placeOf(c) && <Note className="text-red-600">This family has no address or known ZIP code, so distances can’t be measured.</Note>}
             <b>{r.near.length} families within {mi} miles of the {famName(c)} family</b>
-            {r.near.length ? <div className="overflow-x-auto"><table className="w-full text-sm">
+            {r.near.length ? <div className="overflow-x-auto"><table className={"w-full text-sm " + stackOnSmall}>
                 <thead><tr className="text-left"><th className="p-1">Family</th><th className="p-1">Address</th><th className="p-1">Distance</th><th className="p-1">Members</th><th/></tr></thead>
                 <tbody>{r.near.map(({ h, d }) => <tr key={h.id} className="border-t border-surface-200 dark:border-surface-700">
                     <td className="p-1">{famName(h)}, {headOf(h).first}</td>
                     <td className="p-1">{addr(h)}{!hasLocation(h) ? " (ZIP only)" : ""}</td>
-                    <td className="p-1">{d.toFixed(1)} mi</td>
-                    <td className="p-1">{(h.people || []).filter(live).length}</td>
-                    <td className="p-1"><a className="text-primary underline" target="_blank" rel="noopener noreferrer"
+                    <td className="p-1"><StackLabel>Distance</StackLabel>{d.toFixed(1)} mi</td>
+                    <td className="p-1"><StackLabel>Members</StackLabel>{(h.people || []).filter(live).length}</td>
+                    <td className="p-1"><a className={"text-primary underline pointer-coarse:inline-flex pointer-coarse:items-center " + tap} target="_blank" rel="noopener noreferrer"
                                            href={"https://www.google.com/maps/dir/?api=1&origin=" + encodeURIComponent(addr(c)) + "&destination=" + encodeURIComponent(addr(h))}>Directions</a></td>
                 </tr>)}</tbody>
             </table></div> : <Note>No families in that range. Try a larger distance.</Note>}

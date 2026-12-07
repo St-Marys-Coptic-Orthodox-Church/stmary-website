@@ -5,7 +5,7 @@ import { COLLECTIONS } from "../types";
 import { findMatch } from "../matching";
 import { addr, famLabel, famName, fmtDate, fullName, relLabel } from "../people";
 import { intakeAdd, intakeDismiss, intakeMerge, useLive, useMe } from "./data";
-import { Btn, Empty, inputClass, Note, Page, Panel, useNotify, useRun } from "./ui";
+import { Btn, Empty, inputClass, Note, Page, Panel, phoneFull, useNotify, useRun } from "./ui";
 
 export function IntakeView() {
     const households = useLive<Household>(COLLECTIONS.households);
@@ -52,7 +52,7 @@ function Entry({ d, households, families }: { d: Intake; households: Household[]
         </div>}
         <div className="flex flex-wrap items-center gap-2">
             <Btn disabled={busy} onClick={() => go(() => intakeAdd(d, me.email), "Added as a new family")}>Add as new family</Btn>
-            <select className={inputClass + " max-w-80"} value={target} onChange={e => setTarget(e.target.value)} aria-label="Merge into">
+            <select className={inputClass + " max-w-80 " + phoneFull} value={target} onChange={e => setTarget(e.target.value)} aria-label="Merge into">
                 <option value="">Merge into existing family…</option>
                 {families.map(h => <option key={h.id} value={h.id}>{famLabel(h)}</option>)}
             </select>
