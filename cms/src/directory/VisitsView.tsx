@@ -42,6 +42,7 @@ import {
 } from "./metrics";
 import { logVisit, markFollowUpDone, usePastoralData } from "./pastoralData";
 import { Empty, FamilyLink, formatDay, LoadState, Overdue, Page, PRIVACY_NOTE } from "./pastoralUi";
+import { StackLabel, stackOnSmall, TableBox, tap } from "./tools/ui";
 
 type TabKey = "follow" | "unvisited" | "log";
 const TABS: [TabKey, string][] = [["follow", "Open follow-ups"], ["unvisited", "Not visited in 12 months"], ["log", "Recent visits"]];
@@ -178,7 +179,7 @@ export function VisitsView() {
         </Tabs>
         <LoadState loading={loading && !lists} error={error} onRetry={reload}/>
 
-        {lists && tab === "follow" && (lists.followUps.length ? <Table>
+        {lists && tab === "follow" && (lists.followUps.length ? <TableBox><Table className={stackOnSmall}>
             <Head>
                 <TableCell header>Family</TableCell>
                 <TableCell header>Follow up by</TableCell>
@@ -188,17 +189,17 @@ export function VisitsView() {
             <TableBody>
                 {lists.followUps.map(({ household, visit }) => <TableRow key={`${household.id}/${visit.id}`}>
                     <TableCell><FamilyLink household={household}>{familyName(household)}</FamilyLink></TableCell>
-                    <TableCell>{isOverdue(visit, today) && <Overdue/>}{formatDay(visit.followUpDate) || "No date"}</TableCell>
-                    <TableCell className="whitespace-pre-wrap">{visit.notes}</TableCell>
+                    <TableCell><StackLabel>Follow up by</StackLabel>{isOverdue(visit, today) && <Overdue/>}{formatDay(visit.followUpDate) || "No date"}</TableCell>
+                    <TableCell className="whitespace-pre-wrap"><StackLabel>Notes</StackLabel>{visit.notes}</TableCell>
                     <TableCell align="right">
-                        <Button size="small" variant="outlined" disabled={marking === visit.id}
+                        <Button size="small" variant="outlined" className={tap} disabled={marking === visit.id}
                                 onClick={() => markDone(household.id, visit.id)}>Mark done</Button>
                     </TableCell>
                 </TableRow>)}
             </TableBody>
-        </Table> : <Empty>No open follow-ups.</Empty>)}
+        </Table></TableBox> : <Empty>No open follow-ups.</Empty>)}
 
-        {lists && tab === "unvisited" && (lists.unvisited.length ? <Table>
+        {lists && tab === "unvisited" && (lists.unvisited.length ? <TableBox><Table className={stackOnSmall}>
             <Head>
                 <TableCell header>Family</TableCell>
                 <TableCell header>Address</TableCell>
@@ -208,16 +209,16 @@ export function VisitsView() {
             <TableBody>
                 {lists.unvisited.map(f => <TableRow key={f.household.id}>
                     <TableCell><FamilyLink household={f.household}>{familyName(f.household)}</FamilyLink></TableCell>
-                    <TableCell>{address(f.household)}</TableCell>
-                    <TableCell>{lastVisit(f.visits) ? formatDay(lastVisit(f.visits)) : "Never logged"}</TableCell>
+                    <TableCell><StackLabel>Address</StackLabel>{address(f.household)}</TableCell>
+                    <TableCell><StackLabel>Last visit</StackLabel>{lastVisit(f.visits) ? formatDay(lastVisit(f.visits)) : "Never logged"}</TableCell>
                     <TableCell align="right">
-                        <Button size="small" variant="outlined" onClick={() => setLogFor(f.household.id)}>Log visit</Button>
+                        <Button size="small" variant="outlined" className={tap} onClick={() => setLogFor(f.household.id)}>Log visit</Button>
                     </TableCell>
                 </TableRow>)}
             </TableBody>
-        </Table> : <Empty>Every family has been visited in the last 12 months.</Empty>)}
+        </Table></TableBox> : <Empty>Every family has been visited in the last 12 months.</Empty>)}
 
-        {lists && tab === "log" && (lists.recent.length ? <Table>
+        {lists && tab === "log" && (lists.recent.length ? <TableBox><Table className={stackOnSmall}>
             <Head>
                 <TableCell header>Date</TableCell>
                 <TableCell header>Family</TableCell>
@@ -229,12 +230,12 @@ export function VisitsView() {
                 {lists.recent.map(({ household, visit }) => <TableRow key={`${household.id}/${visit.id}`}>
                     <TableCell>{formatDay(visit.date)}</TableCell>
                     <TableCell><FamilyLink household={household}>{familyName(household)}</FamilyLink></TableCell>
-                    <TableCell>{visit.type}</TableCell>
-                    <TableCell className="whitespace-pre-wrap">{visit.notes}</TableCell>
-                    <TableCell>{visit.loggedBy}</TableCell>
+                    <TableCell><StackLabel>Type</StackLabel>{visit.type}</TableCell>
+                    <TableCell className="whitespace-pre-wrap"><StackLabel>Notes</StackLabel>{visit.notes}</TableCell>
+                    <TableCell className="max-lg:break-all"><StackLabel>Logged by</StackLabel>{visit.loggedBy}</TableCell>
                 </TableRow>)}
             </TableBody>
-        </Table> : <Empty>No visits logged yet.</Empty>)}
+        </Table></TableBox> : <Empty>No visits logged yet.</Empty>)}
 
         {families && logFor !== null && <LogVisitDialog families={families}
                                                          householdId={logFor}
