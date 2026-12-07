@@ -95,6 +95,17 @@ describe("households", () => {
     await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), "households", "h1")));
   });
 
+  test("a family as the CMS saves it is accepted", async () => {
+    // FireCMS writes null for empty fields, timestamps for createdAt/updatedAt,
+    // and the editor's email in updatedBy.
+    await assertSucceeds(setDoc(doc(db("servant"), "households", "h1"), {
+      street: "2 Main St", city: null, state: "IL", zip: null, lat: null, lng: null, geoPrecision: null,
+      archived: false, unlisted: null, createdAt: new Date(), updatedAt: new Date(), updatedBy: people.servant,
+      people: [{ id: "p1", first: "Mina", relation: "head", sex: null, dob: null, status: "active",
+        statusHistory: [{ status: "active", date: "2026-12-07" }] }],
+    }, { merge: true }));
+  });
+
   test("unknown fields are refused", async () => {
     await assertFails(setDoc(doc(db("admin"), "households", "h1"), { street: "x", tier: "Steady" }));
   });
@@ -126,9 +137,27 @@ describe("pastoral data", () => {
     await assertFails(setDoc(doc(db("admin"), "households", "h1", "visits", "v1"), { ...visit, loggedBy: people.admin }));
   });
 
+  test("editing a visit without sending loggedBy keeps the author", async () => {
+    // The CMS leaves loggedBy out of updates; FireCMS merges, so it stays.
+    await assertSucceeds(setDoc(doc(db("admin"), "households", "h1", "visits", "v1"),
+      { date: "2026-12-01", type: "Home visit", notes: "Edited", followUpDate: null }, { merge: true }));
+    const saved = await getDoc(doc(db("clergy"), "households", "h1", "visits", "v1"));
+    if (saved.data().loggedBy !== people.clergy) throw new Error("loggedBy changed");
+  });
+
   test("a visit needs a known type and a real date", async () => {
     await assertFails(setDoc(doc(db("clergy"), "households", "h1", "visits", "v4"), { date: "yesterday", type: "Phone call", loggedBy: people.clergy }));
     await assertFails(setDoc(doc(db("clergy"), "households", "h1", "visits", "v4"), { date: "2026-12-07", type: "Dinner", loggedBy: people.clergy }));
+  });
+
+  test("the CMS's merge write of one person's level is allowed for clergy only", async () => {
+    // The Engagement tab writes only the changed person, merged into the doc.
+    const change = { people: { p2: { tier: "Steady", tierDate: "2026-12-07", tierHistory: [{ tier: "Steady", date: "2026-12-07" }] } } };
+    const levels = (who) => doc(db(who), "households", "h1", "pastoral", "levels");
+    await assertSucceeds(setDoc(levels("clergy"), change, { merge: true }));
+    await assertFails(setDoc(levels("servant"), change, { merge: true }));
+    const saved = await getDoc(levels("clergy"));
+    if (!saved.data().people.p1 || !saved.data().people.p2) throw new Error("merge lost a person");
   });
 
   test("only one pastoral doc, named levels", async () => {
