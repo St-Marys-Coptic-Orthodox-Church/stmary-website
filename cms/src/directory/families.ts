@@ -23,7 +23,7 @@ type HouseholdDoc = Omit<Household, "id"> & {
     familyName?: string;
 };
 
-const relationEnum = {
+export const relationEnum: Record<string, string> = {
     head: "Head of household",
     spouse: "Spouse",
     son: "Son",
