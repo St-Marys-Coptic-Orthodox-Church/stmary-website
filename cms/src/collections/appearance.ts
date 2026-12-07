@@ -122,6 +122,7 @@ export const siteTextCollection = buildCollection({
         gallerySubtitle: text("Gallery page subtitle", "Photos from services and community events", 200),
         clergySubtitle: text("Clergy page subtitle", "Our priests, and the founder of St. Mary's", 200),
         aboutSubtitle: text("About page subtitle", "St. Mary's Coptic Orthodox Church in Palatine, Illinois", 200),
-        contactSubtitle: text("Contact page subtitle", "How to reach and find St. Mary's", 200)
+        contactSubtitle: text("Contact page subtitle", "How to reach and find St. Mary's", 200),
+        donateSubtitle: text("Donate page subtitle", "Support the ministries and services of St. Mary's", 200)
     }
 });

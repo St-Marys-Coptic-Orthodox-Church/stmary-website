@@ -173,7 +173,24 @@ export const settingsCollection = buildCollection({
         address: { name: "Address", dataType: "string", validation: { max: 300 } },
         phone: { name: "Phone", dataType: "string", validation: { max: 50 } },
         email: { name: "Email", dataType: "string", email: true, validation: { max: 200 } },
-        donateUrl: { name: "Donate URL", dataType: "string", validation: { max: 2000 } },
+        zeffyFormUrl: {
+            name: "Zeffy Donation Form URL",
+            description:
+                "From Zeffy: Share > Embed. Paste the form's address: either its page link or the embed address in the code Zeffy gives, like https://www.zeffy.com/embed/donation-form/donate-1027. Shown on the Donate page. Leave blank to use the backup link below instead.",
+            dataType: "string",
+            url: true,
+            validation: {
+                max: 2000,
+                matches: /^https:\/\/www\.zeffy\.com\/([a-z]{2}-[A-Z]{2}\/)?(embed\/)?(donation-form|ticketing)\/[\w-]+\/?$/,
+                matchesMessage: "Must be a Zeffy form address, like https://www.zeffy.com/embed/donation-form/donate-1027"
+            }
+        },
+        donateUrl: {
+            name: "Backup Donate URL",
+            description: "Only used if the Zeffy form URL above is blank: the Donate page shows a button to this link (e.g. PayPal).",
+            dataType: "string",
+            validation: { max: 2000 }
+        },
         announcementsUrl: urlProperty("This Week's Announcements URL (Google Drive)"),
         announcementsArchiveUrl: urlProperty("Archive of Announcements URL (Google Drive)"),
         virtualMeetingsUrl: urlProperty("Virtual Meetings URL"),
