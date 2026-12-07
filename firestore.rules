@@ -662,6 +662,18 @@ service cloud.firestore {
       }
     }
 
+    // Collection-group reads of every family's visits and engagement levels at
+    // once, so the CMS dashboard loads in two queries instead of two per family.
+    // Read-only and clergy/admin only, the same as the rules above. Visits and
+    // levels exist only under households, so nothing else is exposed.
+    match /{path=**}/visits/{visitId} {
+      allow read: if isClergy();
+    }
+
+    match /{path=**}/pastoral/{docId} {
+      allow read: if isClergy();
+    }
+
     match /directoryTasks/{id} {
       allow read, delete: if isClergy();
       allow create, update: if isClergy() && isValidTask(request.resource.data);
