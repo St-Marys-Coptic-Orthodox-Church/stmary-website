@@ -22,21 +22,53 @@ An interactive copy of the diagram is in [`docs/architecture.html`](docs/archite
 
 ## How the CMS works
 
-### Saving and publishing content
+Three diagrams, from saving a change to a visitor seeing it. Each has an interactive copy in `docs/`.
+
+### 1. Saving content: sign-in, rules, files, refresh
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/cms-editing-dark.png">
-  <img src="docs/cms-editing.png" alt="An admin signs in to FireCMS through Firebase Auth and saves; Firestore rules check the save; files go to Cloud Storage, which checks the admins list; FireCMS asks the Next.js website to refresh the section, which verifies the admin and re-reads Firestore; visitors reach the site through Firebase Hosting with a 60-second cache.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/cms-save-dark.png">
+  <img src="docs/cms-save.png" alt="Admin saves in FireCMS with a Firebase ID token; Security rules check isAdmin (exists admins/{email}) and validate the fields before writing to Cloud Firestore. Image fields upload to Cloud Storage, whose rules also check the admin list, and callbacks delete unused files. After a save or delete, refreshSite() POSTs the collection and ID token to /api/revalidate, which re-checks the token with isAdminToken(), clears that collection's data-cache tag and revalidates the pages.">
 </picture>
 
-Interactive copy: [`docs/cms-editing.html`](docs/cms-editing.html)
+- **The ID token is the only credential.** FireCMS gets it from Firebase Auth (Google sign-in) and sends it with every Firestore write and every refresh request. Nothing else is shared between the CMS and the site.
+- **Two independent checks.** Firestore's rules decide whether a write is allowed (`isAdmin()` looks up `admins/{email}`; per-collection validators check every field). `/api/revalidate` checks the token again (`isAdminToken()` reads that same admin document with the token) before touching the cache.
+- **Files follow their entries.** `storageCleanup.ts` deletes files under `images/` and `archive/` when an entry is deleted or a file is replaced. Theme and Site Text are excluded because Draft and Live can share an image.
+- **Refreshes are targeted.** `revalidateTag('firestore:<collection>')` drops only the changed collection's data; `revalidatePath('/', 'layout')` marks pages to rebuild on their next visit. If the call fails, the CMS shows a notice and the daily refresh catches up.
 
-### Theme and Site Text: draft, preview, publish
+Interactive copy: [`docs/cms-save.html`](docs/cms-save.html)
+
+### 2. Reading the site: four layers of caching
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/cms-cache-dark.png">
+  <img src="docs/cms-cache.png" alt="A visitor's request goes to Firebase Hosting (CDN, s-maxage 60), then on a miss to the Next.js server on Cloud Run (App Hosting, one instance), which serves from the page cache (one day, homepage one hour), which rebuilds from the data cache (unstable_cache, tagged per collection), which queries Cloud Firestore when expired. Audio, PDFs and images load straight from Cloud Storage; the homepage reads YouTube RSS hourly; /api/revalidate clears the data-cache tag and the pages.">
+</picture>
+
+| Layer | Holds | Lifetime | Cleared by |
+|---|---|---|---|
+| Firebase Hosting CDN | whole pages | 60 s (`/_next/static` files: 1 year) | time only |
+| Page cache (Next.js ISR) | rendered pages | 1 day, homepage 1 hour | `revalidatePath` on save |
+| Data cache (`unstable_cache`) | one entry per collection, tagged `firestore:<name>` | 1 day | `revalidateTag` on save |
+| Cloud Firestore | the content | — | — |
+
+- **One server on purpose.** `apphosting.yaml` caps Cloud Run at one instance: page and data caches live on the instance, so a refresh must reach the instance that serves pages.
+- **Article bodies are left out of the list cache,** which keeps each entry under Next.js's 2 MB limit; article pages load their text individually.
+- **Media skips the server.** Sermon audio, PDFs and images are public Cloud Storage URLs fetched by the browser.
+
+Interactive copy: [`docs/cms-cache.html`](docs/cms-cache.html)
+
+### 3. Theme and Site Text: draft, preview, publish
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/cms-drafts-dark.png">
-  <img src="docs/cms-drafts.png" alt="Editors save a Theme or Site Text draft in FireCMS, preview it through Next.js Draft Mode (admins only, reading the draft uncached), then publish, which copies the draft to live and refreshes the website that visitors see.">
+  <img src="docs/cms-drafts.png" alt="1: the admin saves the draft through Security rules (id in site or draft, isValidTheme) to theme/draft. 2: Preview POSTs the ID token to /api/preview, which checks it, enables Draft Mode (the __prerender_bypass cookie) and redirects to the preview page on hosted.app, which reads theme/draft uncached. 3: Publish copies the draft to theme/site. 4: refreshSite('theme') calls /api/revalidate, which clears the theme cache for the Next.js website that visitors use.">
 </picture>
+
+- **The token never appears in a URL.** Preview submits a hidden form (POST) to `/api/preview`, so the token stays out of browser history and logs.
+- **Draft Mode is a cookie.** `/api/preview` calls `draftMode().enable()`, which sets `__prerender_bypass` (Secure, SameSite=None). With it, pages render per request and `getOneFresh` reads `theme/draft` and `siteText/draft` directly, skipping every cache.
+- **Why preview opens on the hosted.app address:** Firebase Hosting (`stmarychicago.web.app`) strips every cookie except `__session`, so the Draft Mode cookie wouldn't survive there.
+- **Live is read-only in the CMS.** Publishing copies the draft's values to `site` through the same rules (`id in ['site', 'draft']`), then refreshes the `theme` or `siteText` tag.
 
 Interactive copy: [`docs/cms-drafts.html`](docs/cms-drafts.html)
 
