@@ -73,7 +73,7 @@ describe("import-backup", () => {
     assert.match(output, /engagement levels\s+2 people in 1 families/);
     assert.match(output, /directoryTasks\s+2/);
     assert.match(output, /directorySublists\s+1/);
-    assert.match(output, /directoryIntake\s+2/);
+    assert.match(output, /directoryIntake\s+3/);
     assert.match(output, /directoryOutsiders\s+1/);
     assert.match(output, /directoryHealth\s+1/);
     assert.match(output, /jotform\s+dropped/);
@@ -84,7 +84,7 @@ describe("import-backup", () => {
       ["households/hTestOne", "households/hTestTwo"]);
     assert.deepEqual(paths("directoryTasks/"), ["directoryTasks/tTestOne", "directoryTasks/tTestTwo"]);
     assert.deepEqual(paths("directorySublists/"), ["directorySublists/sTestOne"]);
-    assert.deepEqual(paths("directoryIntake/"), ["directoryIntake/iTestOne", "directoryIntake/iTestTwo"]);
+    assert.deepEqual(paths("directoryIntake/"), ["directoryIntake/iTestOne", "directoryIntake/iTestThree", "directoryIntake/iTestTwo"]);
     assert.deepEqual(paths("directoryOutsiders/"), ["directoryOutsiders/oTestOne"]);
     // The health id is made from the key the way the old app made it.
     assert.deepEqual(paths("directoryHealth/"), ["directoryHealth/claim:dobKid+x"]);
@@ -137,12 +137,15 @@ describe("import-backup", () => {
     assert.equal(i.status, "added");
     assert.equal(i.hid, "hTestTwo");
     assert.ok(!("householdId" in i));
+    const already = docs["directoryIntake/iTestThree"];
+    assert.equal(already.status, "dismissed");
+    assert.equal(already.note, "Already in the directory (old app).");
   });
 
   test("every written document passes the rules when clergy saves it again", async () => {
     const fs = env.authenticatedContext("clergy", { email: CLERGY, email_verified: true }).firestore();
     const written = Object.entries(docs);
-    assert.equal(written.length, 2 + 2 + 1 + 2 + 1 + 2 + 1 + 1);
+    assert.equal(written.length, 2 + 2 + 1 + 2 + 1 + 3 + 1 + 1);
     for (const [path, data] of written) {
       await assertSucceeds(setDoc(doc(fs, path), data));
     }

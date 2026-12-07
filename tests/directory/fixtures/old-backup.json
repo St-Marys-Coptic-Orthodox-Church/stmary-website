@@ -43,7 +43,8 @@
  ],
  "intake": [
   {"id": "iTestOne", "status": "approved", "householdId": "hTestTwo", "source": "CSV import", "receivedAt": "2026-08-01", "household": {"street": "", "city": "Elsewhere", "state": "IN", "zip": "46000"}, "people": [{"id": "pTestIntake", "first": "Marina", "last": "Sample", "tier": "", "tierDate": "", "tierHistory": []}]},
-  {"id": "iTestTwo", "status": "pending", "source": "Jotform", "jotformId": "000111", "receivedAt": "2026-11-20 09:30:00", "household": {"city": "Sampletown"}, "people": []}
+  {"id": "iTestTwo", "status": "pending", "source": "Jotform", "jotformId": "000111", "receivedAt": "2026-11-20 09:30:00", "household": {"city": "Sampletown"}, "people": []},
+  {"id": "iTestThree", "status": "inDirectory", "source": "Jotform", "jotformId": "000222", "receivedAt": "2026-10-02 10:00:00", "household": {"city": "Sampletown"}, "people": []}
  ],
  "outsiders": [
   {"id": "oTestOne", "name": "A made-up visitor", "phone": "555-0199", "note": "", "source": "Added by hand", "events": [{"date": "2026-09-09", "type": "Communion", "title": "Communion visit"}], "status": "open", "createdAt": "2026-09-09", "by": "Test servant"}
