@@ -1,4 +1,5 @@
-// Checks that a Firebase ID token belongs to a signed-in CMS admin.
+// Checks that a Firebase ID token belongs to a signed-in CMS admin with the
+// admin role.
 //
 // We ask Firestore for that admin's own document in `admins`, using the token
 // itself. Firestore checks the token's signature and the security rules (a user
@@ -22,5 +23,10 @@ export async function isAdminToken(token: string | null | undefined): Promise<bo
   if (!email) return false;
   const url = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents/admins/${encodeURIComponent(email)}`;
   const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
-  return res.ok;
+  if (!res.ok) return false;
+  // Only the admin role edits the website. Clergy and servants are on the
+  // list for the parish directory. A doc with no role predates roles: admin.
+  const data = (await res.json().catch(() => null)) as { fields?: { role?: { stringValue?: string } } } | null;
+  const role = data?.fields?.role?.stringValue ?? "admin";
+  return role === "admin";
 }
