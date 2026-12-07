@@ -91,9 +91,8 @@ export default function Footer({ settings }: { settings: SiteSettings }) {
           />
         </div>
 
-        <div className="mt-12 flex flex-col justify-between gap-2 border-t border-hairline pt-6 text-xs text-ink-3 sm:flex-row">
+        <div className="mt-12 border-t border-hairline pt-6 text-xs text-ink-3">
           <p>© {new Date().getFullYear()} St. Mary&apos;s Coptic Orthodox Church</p>
-          <p>Coptic Orthodox Diocese of the Southern United States</p>
         </div>
       </div>
     </footer>
