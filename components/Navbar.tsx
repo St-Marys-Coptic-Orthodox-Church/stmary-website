@@ -80,7 +80,6 @@ export default function Navbar({ settings }: { settings: SiteSettings }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
   const nav = buildNav(settings);
-  const donateUrl = settings.donateUrl ?? "/donate";
 
   const chevron = (
     <svg className="size-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden>
@@ -176,7 +175,7 @@ export default function Navbar({ settings }: { settings: SiteSettings }) {
           </nav>
 
           <Link
-            href={donateUrl}
+            href="/donate"
             className="hidden h-9 items-center rounded-lg bg-accent px-4 text-sm font-medium text-white transition-colors hover:bg-accent-hover md:flex"
           >
             Donate
@@ -244,7 +243,7 @@ export default function Navbar({ settings }: { settings: SiteSettings }) {
           ))}
           <div className="px-3 py-3">
             <Link
-              href={donateUrl}
+              href="/donate"
               className="flex h-11 items-center justify-center rounded-lg bg-accent text-sm font-medium text-white"
               onClick={() => setMobileOpen(false)}
             >

@@ -141,6 +141,7 @@ export const DEFAULT_TEXT = {
   clergySubtitle: "Our priests, and the founder of St. Mary's",
   aboutSubtitle: "St. Mary's Coptic Orthodox Church in Palatine, Illinois",
   contactSubtitle: "How to reach and find St. Mary's",
+  donateSubtitle: "Support the ministries and services of St. Mary's",
 };
 
 export type SiteText = typeof DEFAULT_TEXT;

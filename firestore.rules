@@ -74,6 +74,7 @@ rules_version = '2';
 //     Note: rules cannot loop, so items inside the list are not checked one by one.
 //
 // Collection: settings     (ID: 'site' only)
+//   - zeffyFormUrl: string, a https://www.zeffy.com/ form address (optional)
 //   - address, phone, email, donateUrl, the form/link URLs, stream URLs,
 //     YouTube channel/playlist IDs: all optional strings with size limits.
 //
@@ -283,7 +284,7 @@ service cloud.firestore {
     }
 
     function isValidSettings(d) {
-      return hasOnlyAllowedFields(d, ['address', 'phone', 'email', 'donateUrl',
+      return hasOnlyAllowedFields(d, ['address', 'phone', 'email', 'donateUrl', 'zeffyFormUrl',
           'announcementsUrl', 'announcementsArchiveUrl', 'virtualMeetingsUrl',
           'sundaySchoolUrl', 'venueRequestUrl', 'prayerRequestUrl', 'commemorationUrl',
           'priestVisitationUrl', 'askQuestionUrl', 'suggestionUrl', 'stMaryStreamUrl',
@@ -291,8 +292,12 @@ service cloud.firestore {
         && optStr(d, 'address', 300)
         && optStr(d, 'phone', 50)
         && optStr(d, 'email', 200)
-        // donateUrl is rendered as the Donate button's link: https or a site path only.
+        // donateUrl is the Donate page's backup link: https or a site path only.
         && optUrl(d, 'donateUrl')
+        // zeffyFormUrl is shown in a frame on the Donate page: Zeffy addresses only.
+        && (!('zeffyFormUrl' in d) || d.zeffyFormUrl == null || d.zeffyFormUrl == ''
+            || (d.zeffyFormUrl is string && d.zeffyFormUrl.size() <= 2000
+                && d.zeffyFormUrl.matches('^https://www[.]zeffy[.]com/[A-Za-z0-9/_-]+$')))
         && optUrl(d, 'announcementsUrl')
         && optUrl(d, 'announcementsArchiveUrl')
         && optUrl(d, 'virtualMeetingsUrl')
@@ -323,7 +328,7 @@ service cloud.firestore {
     function isValidSiteText(d) {
       return hasOnlyAllowedFields(d, ['heroLocation', 'heroTitle', 'heroIntro', 'heroImage',
           'visitTitle', 'visitText', 'historyText', 'sermonsSubtitle', 'articlesSubtitle',
-          'eventsSubtitle', 'gallerySubtitle', 'clergySubtitle', 'aboutSubtitle', 'contactSubtitle'])
+          'eventsSubtitle', 'gallerySubtitle', 'clergySubtitle', 'aboutSubtitle', 'contactSubtitle', 'donateSubtitle'])
         && optStr(d, 'heroLocation', 200)
         && optStr(d, 'heroTitle', 200)
         && optStr(d, 'heroIntro', 600)
@@ -337,7 +342,8 @@ service cloud.firestore {
         && optStr(d, 'gallerySubtitle', 200)
         && optStr(d, 'clergySubtitle', 200)
         && optStr(d, 'aboutSubtitle', 200)
-        && optStr(d, 'contactSubtitle', 200);
+        && optStr(d, 'contactSubtitle', 200)
+        && optStr(d, 'donateSubtitle', 200);
     }
 
     function isValidAdmin(d) {

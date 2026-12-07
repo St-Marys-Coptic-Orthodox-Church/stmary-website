@@ -5,6 +5,7 @@ export type SiteSettings = {
   phone?: string | null;
   email?: string | null;
   donateUrl?: string | null;
+  zeffyFormUrl?: string | null;
   announcementsUrl?: string | null;
   announcementsArchiveUrl?: string | null;
   virtualMeetingsUrl?: string | null;
@@ -26,6 +27,7 @@ const defaults: SiteSettings = {
   phone: "+1 224-210-5859",
   email: "treasurer@stmarychicago.com",
   donateUrl: "https://www.paypal.com/donate/?hosted_button_id=VUQGZB8573QDU",
+  zeffyFormUrl: "https://www.zeffy.com/embed/donation-form/donate-1027",
   announcementsUrl: "https://drive.google.com/file/d/1NEj6SFrEySZPnaenptwk2hEncGppmXs8/view",
   announcementsArchiveUrl: "https://drive.google.com/drive/folders/1mx0GoCi6zHezMRb5btJfswPBTmAfT81X",
   virtualMeetingsUrl: "https://stmary-online.web.app",
