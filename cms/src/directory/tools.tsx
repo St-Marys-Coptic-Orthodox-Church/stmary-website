@@ -3,6 +3,7 @@ import type { CMSView } from "@firecms/core";
 import type { Role } from "../roles";
 import { canSeePastoral } from "../roles";
 import { HealthView } from "./tools/HealthView";
+import { IntakeView } from "./tools/IntakeView";
 
 const GROUP = "Directory";
 
@@ -21,5 +22,13 @@ export function toolViews(role: Role): CMSView[] {
         group: GROUP,
         view: <HealthView clergy={clergy}/>
     }];
+    if (clergy) views.push({
+        path: "directory/intake",
+        name: "Intake queue",
+        description: "New families waiting for review",
+        icon: "move_to_inbox",
+        group: GROUP,
+        view: <IntakeView/>
+    });
     return views;
 }
