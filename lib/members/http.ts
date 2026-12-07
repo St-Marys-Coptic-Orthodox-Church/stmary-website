@@ -1,6 +1,7 @@
 import "server-only";
 import type { NextRequest } from "next/server";
 import { currentMember, type Member } from "./session";
+import { SITE_HOSTS } from "@/lib/siteHosts";
 import { MemberError } from "./logic";
 
 // Shared by the member route handlers in app/api/member/.
@@ -15,17 +16,21 @@ export function json(body: unknown, status = 200, init?: ResponseInit) {
 /**
  * Changes must come from the site's own pages. The session cookie is
  * SameSite=Lax, which already keeps it off cross-site POSTs; this is a second
- * check. Behind Firebase Hosting the visitor's host is in x-forwarded-host.
+ * check. The Origin must be one of the site's addresses, or match the host the
+ * request came to (behind Firebase Hosting, that's in x-forwarded-host).
  */
 export function sameOrigin(request: NextRequest): boolean {
   const origin = request.headers.get("origin");
   if (!origin) return false;
-  const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "").split(",")[0].trim();
+  let originHost: string;
   try {
-    return new URL(origin).host === host;
+    originHost = new URL(origin).host;
   } catch {
     return false;
   }
+  if (SITE_HOSTS.has(originHost)) return true;
+  const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "").split(",")[0].trim();
+  return originHost === host;
 }
 
 /** Turns a MemberError into its message for the page; anything else is logged. */
