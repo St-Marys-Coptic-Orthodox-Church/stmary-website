@@ -148,6 +148,7 @@ describe.skipIf(!running)("member store on the emulators", () => {
       await db.collection(C.households).doc("hs1").set({ ...h, people, updatedBy: "clergy@example.com" });
 
       expect(await linkOnSignIn(db, father)).toEqual({ status: "member" });
+      expect((await household()).ownerUid).toBe(father.uid); // first to link owns it
       const [event] = await recentEvents(db);
       expect(event).toMatchObject({ type: "linked-intake", hid: "hs1", personId: "f1", by: "clergy@example.com", undone: false });
 
@@ -157,6 +158,14 @@ describe.skipIf(!running)("member store on the emulators", () => {
 
       await undoLink(db, event.id, "clergy@example.com");
       expect((await household()).people[0].uid).toBeUndefined();
+    });
+
+    test("a CMS-made link leaves an existing owner alone", async () => {
+      const h = sampleHousehold();
+      const people = h.people.map((p, i) => (i === 0 ? { ...p, uid: "uid-owner" } : i === 1 ? { ...p, uid: mother.uid } : p));
+      await db.collection(C.households).doc("hs1").set({ ...h, people, ownerUid: "uid-owner" });
+      await linkOnSignIn(db, mother);
+      expect((await household()).ownerUid).toBe("uid-owner");
     });
 
     test("no match, or two matches, goes to onboarding without linking", async () => {

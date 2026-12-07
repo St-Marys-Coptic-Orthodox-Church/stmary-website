@@ -147,12 +147,18 @@ export async function findLink(db: Firestore, uid: string): Promise<Link | null>
     const person = personForUid(data, uid);
     if (person) {
       // First time the website sees this link: clergy made it in the CMS
-      // (approving a website sign-up in the intake queue). Note it for clergy
-      // like the website's own links, so it shows in Recent links and can be
-      // undone there.
+      // (approving a website sign-up in the intake queue, or editing the
+      // family by hand). Note it for clergy like the website's own links, so it
+      // shows in Recent links and can be undone there, and, as with every
+      // other link, the first member to link becomes the family's owner.
       const at = Timestamp.now();
       const batch = db.batch();
       batch.set(linkRef, { hid: id, personId: person.id, at });
+      const owner = ownerIfNone(data, uid);
+      if (owner.ownerUid) {
+        batch.update(db.collection(C.households).doc(id), owner);
+        data.ownerUid = owner.ownerUid;
+      }
       batch.create(db.collection(C.events).doc(), {
         type: "linked-intake",
         uid,
