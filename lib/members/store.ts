@@ -10,7 +10,14 @@
 // other members may change.
 
 import { createHash, randomBytes } from "node:crypto";
-import { FieldValue, Timestamp, type Firestore, type Transaction } from "firebase-admin/firestore";
+import {
+  FieldValue,
+  Timestamp,
+  type DocumentReference,
+  type Firestore,
+  type QueryDocumentSnapshot,
+  type Transaction,
+} from "firebase-admin/firestore";
 import {
   applyFamilyEdit,
   claimablePeople,
@@ -19,6 +26,7 @@ import {
   cleanOnboarding,
   cleanRelationForJoin,
   findEmailMatches,
+  findNameMatches,
   findParentHousehold,
   isAdult,
   isLiving,
@@ -30,6 +38,7 @@ import {
   ownerUid,
   personForUid,
   type Change,
+  type GivenName,
   type MemberFamily,
   type StoredHousehold,
   type StoredPerson,
@@ -46,6 +55,8 @@ export const C = {
   joinRequests: "memberJoinRequests",
   /** memberTransferRequests/{uid}: an invitee who says they are the head or spouse, waiting for the owner. */
   transfers: "memberTransferRequests",
+  /** memberNameMatches/{uid}: "a person in the directory has my name", waiting for that family's owner, or clergy. */
+  nameMatches: "memberNameMatches",
   /** memberEvents: links, joins and ownership changes, for clergy to see and undo. */
   events: "memberEvents",
   /** memberChanges: every change a member makes to a family, with who and when. */
@@ -145,12 +156,17 @@ export type SignInResult = { status: "member" | "linked" | "onboarding" };
  * Runs after every sign-in. Already linked: nothing to do. Otherwise, if
  * exactly one living adult in the directory has this email, link them (as the
  * owner, if the family has none yet) and leave a notice for clergy.
- * Otherwise, onboarding.
+ * Otherwise, onboarding; and if the sign-in came with a name (Google's), that
+ * name is checked against the directory too (see suggestByName).
  */
-export async function linkOnSignIn(db: Firestore, actor: Actor): Promise<SignInResult> {
+export async function linkOnSignIn(db: Firestore, actor: Actor, name = ""): Promise<SignInResult> {
   if (await findLink(db, actor.uid)) return { status: "member" };
-  const matches = findEmailMatches(await allHouseholds(db), actor.email);
-  if (matches.length !== 1) return { status: "onboarding" };
+  const households = await allHouseholds(db);
+  const matches = findEmailMatches(households, actor.email);
+  if (matches.length !== 1) {
+    if (name.trim()) await suggestByName(db, actor, name, "google", households);
+    return { status: "onboarding" };
+  }
   const [{ hid, personId }] = matches;
   const linked = await db.runTransaction(async (tx) => {
     const ref = db.collection(C.households).doc(hid);
@@ -166,6 +182,7 @@ export async function linkOnSignIn(db: Firestore, actor: Actor): Promise<SignInR
     logChange(tx, db, { hid, actor, action: "link", changes: [{ personId, field: "uid", from: "", to: "linked by email" }] });
     return true;
   });
+  if (!linked && name.trim()) await suggestByName(db, actor, name, "google");
   return { status: linked ? "linked" : "onboarding" };
 }
 
@@ -306,13 +323,19 @@ export async function updateFamily(db: Firestore, actor: Actor, edit: unknown): 
 // Onboarding: a family the directory doesn't have yet
 // ---------------------------------------------------------------------------
 
-export type OnboardingState = { pendingIntake: boolean; pendingRequest: boolean; pendingTransfer: boolean };
+export type OnboardingState = {
+  pendingIntake: boolean;
+  pendingRequest: boolean;
+  pendingTransfer: boolean;
+  pendingNameMatch: boolean;
+};
 
 export async function onboardingState(db: Firestore, uid: string): Promise<OnboardingState> {
-  const [intake, request, transfer] = await Promise.all([
+  const [intake, request, transfer, nameMatch] = await Promise.all([
     db.collection(C.intake).where("uid", "==", uid).get(),
     db.collection(C.joinRequests).doc(uid).get(),
     db.collection(C.transfers).doc(uid).get(),
+    db.collection(C.nameMatches).doc(uid).get(),
   ]);
   // Whatever happened to a request (no such family, waiting, declined), the
   // requester sees the same "request sent", so it never tells them whether a
@@ -321,13 +344,17 @@ export async function onboardingState(db: Firestore, uid: string): Promise<Onboa
     pendingIntake: intake.docs.some((d) => d.get("status") === "pending"),
     pendingRequest: request.exists && request.get("status") !== "approved",
     pendingTransfer: transfer.exists && transfer.get("status") !== "approved",
+    // Written for every name checked, matched or not, so this says nothing either.
+    pendingNameMatch: nameMatch.exists && nameMatch.get("status") !== "approved",
   };
 }
 
 /**
  * Saves the onboarding form as a directoryIntake entry for clergy to review.
  * Sending it again while one is pending updates that entry instead of adding
- * another.
+ * another. The name the member gave for themselves is then checked against
+ * the directory (see suggestByName), for members who signed in by email link
+ * and so came without a name.
  */
 export async function submitOnboarding(db: Firestore, actor: Actor, form: unknown): Promise<string> {
   if (await findLink(db, actor.uid)) throw new MemberError("You're already linked to a family.", 409);
@@ -344,11 +371,10 @@ export async function submitOnboarding(db: Firestore, actor: Actor, form: unknow
     receivedAt: new Date().toISOString(),
     uid: actor.uid,
   };
-  if (existing) {
-    await existing.ref.set(entry);
-    return existing.id;
-  }
-  return (await db.collection(C.intake).add(entry)).id;
+  const id = existing ? existing.id : (await db.collection(C.intake).add(entry)).id;
+  if (existing) await existing.ref.set(entry);
+  await suggestByName(db, actor, { first: people[0].first, last: people[0].last }, "onboarding");
+  return id;
 }
 
 // ---------------------------------------------------------------------------
@@ -507,18 +533,31 @@ export async function requestJoin(db: Firestore, actor: Actor, form: unknown): P
   });
 }
 
+export type NameMatchRequest = {
+  id: string;
+  /** The name the requester gave (Google's, or typed during onboarding). */
+  name: string;
+  email: string;
+  personId: string;
+  personName: string;
+  /** The person is the head or spouse: approving makes the requester the owner. */
+  transfer: boolean;
+};
+
 export type OwnerRequests = {
   join: { id: string; first: string; last: string; email: string }[];
   transfer: { id: string; email: string; personId: string; personName: string }[];
+  nameMatch: NameMatchRequest[];
 };
 
 /** Requests waiting for the signed-in owner. Empty for everyone else. */
 export async function listRequests(db: Firestore, actor: Actor): Promise<OwnerRequests> {
   const link = await findLink(db, actor.uid);
-  if (!link || !isOwner(link.household, actor.uid)) return { join: [], transfer: [] };
-  const [join, transfer] = await Promise.all([
+  if (!link || !isOwner(link.household, actor.uid)) return { join: [], transfer: [], nameMatch: [] };
+  const [join, transfer, nameMatch] = await Promise.all([
     db.collection(C.joinRequests).where("hid", "==", link.hid).get(),
     db.collection(C.transfers).where("hid", "==", link.hid).get(),
+    db.collection(C.nameMatches).where("hid", "==", link.hid).get(),
   ]);
   const name = (personId: string) => displayName(link.household.people?.find((p) => p.id === personId));
   return {
@@ -538,6 +577,7 @@ export async function listRequests(db: Firestore, actor: Actor): Promise<OwnerRe
         personId: String(d.get("personId") ?? ""),
         personName: name(String(d.get("personId") ?? "")),
       })),
+    nameMatch: await openNameMatches(db, nameMatch.docs, link.household),
   };
 }
 
@@ -627,18 +667,286 @@ export async function decideTransfer(
       tx.update(requestRef, { status: "stale", ...decided });
       return "stale";
     }
-    const { people, person, change } = joinPeople(household, requester, { personId: request.personId }, true);
-    tx.update(ref, { people, ownerUid: requester.uid, ...stamp(actor.email) });
-    tx.set(linkRef, { hid, personId: person.id, at: Timestamp.now() });
+    approveTransferTx(tx, db, { hid, ref, household, owner: actor, requester, personId: request.personId, action: "approve-transfer" });
     tx.update(requestRef, { status: "approved", ...decided });
-    logEvent(tx, db, { type: "owner-transfer", actor: requester, hid, person, by: actor.email });
-    logChange(tx, db, {
-      hid,
-      actor,
-      action: "approve-transfer",
-      changes: [change, { field: "ownerUid", from: actor.uid, to: requester.uid }],
-    });
     return "approved";
   });
   if (outcome === "stale") throw new MemberError("They've already joined a family.", 409);
+}
+
+/**
+ * The owner approves someone as the head or spouse: they're linked to that
+ * person and become the owner; the old owner stays linked as a regular member.
+ * Shared by transfer requests and name matches.
+ */
+function approveTransferTx(
+  tx: Transaction,
+  db: Firestore,
+  t: {
+    hid: string;
+    ref: DocumentReference;
+    household: StoredHousehold;
+    owner: Actor;
+    requester: Actor;
+    personId: string;
+    action: string;
+  },
+) {
+  const { people, person, change } = joinPeople(t.household, t.requester, { personId: t.personId }, true);
+  tx.update(t.ref, { people, ownerUid: t.requester.uid, ...stamp(t.owner.email) });
+  tx.set(db.collection(C.links).doc(t.requester.uid), { hid: t.hid, personId: person.id, at: Timestamp.now() });
+  logEvent(tx, db, { type: "owner-transfer", actor: t.requester, hid: t.hid, person, by: t.owner.email });
+  logChange(tx, db, {
+    hid: t.hid,
+    actor: t.owner,
+    action: t.action,
+    changes: [change, { field: "ownerUid", from: t.owner.uid, to: t.requester.uid }],
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Name matches: "someone in the directory has my name"
+// ---------------------------------------------------------------------------
+//
+// A member with no email match may still be in the directory under their
+// name. If exactly one living adult nobody has linked has that name, the
+// family's owner is asked "is this them?" (or clergy, when the family has no
+// owner). The requester never learns whether anyone matched: a request doc is
+// written for every name checked, with status "unmatched" when nobody did, and
+// every status but "approved" looks the same to them (onboardingState).
+//
+// memberNameMatches/{uid}, so an account has at most one request open at a
+// time, and asking again while it's open changes nothing.
+
+type NameMatchDoc = {
+  uid: string;
+  email: string;
+  name: string;
+  source: "google" | "onboarding";
+  hid: string | null;
+  personId: string | null;
+  status: "pending" | "unmatched" | "approved" | "declined" | "stale";
+  /** "hid/personId" of people this account was declined for, never suggested again. */
+  declined?: string[];
+};
+
+const MATCH_GONE = "That request no longer applies. The person may have signed in another way.";
+
+/**
+ * Checks a name against the directory and, on exactly one match, asks that
+ * family to confirm. Writes the same kind of doc whether or not anyone
+ * matched, and leaves an open request alone (one at a time per account).
+ */
+export async function suggestByName(
+  db: Firestore,
+  actor: Actor,
+  name: GivenName | string,
+  source: NameMatchDoc["source"],
+  households?: { id: string; data: StoredHousehold }[],
+): Promise<void> {
+  const given = typeof name === "string" ? name.trim() : `${name.first.trim()} ${name.last.trim()}`.trim();
+  if (!given) return;
+  const ref = db.collection(C.nameMatches).doc(actor.uid);
+  const existing = (await ref.get()).data() as NameMatchDoc | undefined;
+  if (existing?.status === "pending") return;
+  if (!households && (await findLink(db, actor.uid))) return;
+  const matches = findNameMatches(households ?? (await allHouseholds(db)), name);
+  const declined = existing?.declined ?? [];
+  const match =
+    matches.length === 1 && !declined.includes(`${matches[0].hid}/${matches[0].personId}`) ? matches[0] : null;
+  const doc: NameMatchDoc & { createdAt: Timestamp } = {
+    uid: actor.uid,
+    email: actor.email,
+    name: given.slice(0, 200),
+    source,
+    hid: match?.hid ?? null,
+    personId: match?.personId ?? null,
+    status: match ? "pending" : "unmatched",
+    declined,
+    createdAt: Timestamp.now(),
+  };
+  await ref.set(doc);
+}
+
+/** The person a request is for, if it can still be approved: there, unlinked, a living adult. */
+function nameMatchPerson(household: StoredHousehold | undefined, personId: unknown): StoredPerson | null {
+  if (!household || household.archived || typeof personId !== "string") return null;
+  const person = household.people?.find((p) => p.id === personId);
+  if (!person || person.uid || person.status === "moved" || !isLiving(person) || !isAdult(person)) return null;
+  return person;
+}
+
+async function openNameMatches(
+  db: Firestore,
+  docs: QueryDocumentSnapshot[],
+  household: StoredHousehold,
+): Promise<NameMatchRequest[]> {
+  const open: NameMatchRequest[] = [];
+  for (const d of docs) {
+    const r = d.data() as NameMatchDoc;
+    if (r.status !== "pending") continue;
+    const person = nameMatchPerson(household, r.personId);
+    // Linked some other way meanwhile: left out here, and settled as stale if anyone decides it.
+    if (!person || (await db.collection(C.links).doc(r.uid).get()).exists) continue;
+    open.push({
+      id: d.id,
+      name: r.name,
+      email: r.email,
+      personId: person.id,
+      personName: displayName(person),
+      transfer: isOwnerRelation(person),
+    });
+  }
+  return open;
+}
+
+/**
+ * Decides a name match inside a transaction. With the owner deciding, the
+ * head or spouse goes through the transfer rule (the requester becomes the
+ * owner); anyone else is linked as a regular member. With clergy deciding
+ * (the family has no owner), the requester is linked and becomes the owner,
+ * as the first member to link always does.
+ */
+async function settleNameMatchTx(
+  tx: Transaction,
+  db: Firestore,
+  s: {
+    requestRef: DocumentReference;
+    request: NameMatchDoc;
+    hid: string;
+    ref: DocumentReference;
+    household: StoredHousehold;
+    approve: boolean;
+    decider: Actor;
+    byOwner: boolean;
+  },
+): Promise<"approved" | "declined" | "stale"> {
+  const { request, hid, household } = s;
+  const linkRef = db.collection(C.links).doc(request.uid);
+  const alreadyLinked = (await tx.get(linkRef)).exists;
+  // A family form the requester sent meanwhile, so clergy don't approve it
+  // too and link the same account to a second family.
+  const intakes = s.approve ? (await tx.get(db.collection(C.intake).where("uid", "==", request.uid))).docs : [];
+  const decided = { decidedAt: Timestamp.now(), decidedBy: s.decider.email };
+  if (!s.approve) {
+    tx.update(s.requestRef, {
+      status: "declined",
+      declined: FieldValue.arrayUnion(`${hid}/${request.personId}`),
+      ...decided,
+    });
+    return "declined";
+  }
+  const person = nameMatchPerson(household, request.personId);
+  if (alreadyLinked || !person) {
+    tx.update(s.requestRef, { status: "stale", ...decided });
+    return "stale";
+  }
+  const requester: Actor = { uid: request.uid, email: request.email };
+  if (s.byOwner && isOwnerRelation(person)) {
+    approveTransferTx(tx, db, {
+      hid,
+      ref: s.ref,
+      household,
+      owner: s.decider,
+      requester,
+      personId: person.id,
+      action: "approve-name-match",
+    });
+  } else {
+    const { people, person: linked, change } = joinPeople(household, requester, { personId: person.id }, !s.byOwner);
+    tx.update(s.ref, { people, ...ownerIfNone(household, requester.uid), ...stamp(s.decider.email) });
+    tx.set(linkRef, { hid, personId: linked.id, at: Timestamp.now() });
+    logEvent(tx, db, { type: "joined-name-match", actor: requester, hid, person: linked, by: s.decider.email });
+    logChange(tx, db, { hid, actor: s.decider, action: "approve-name-match", changes: [change] });
+  }
+  for (const intake of intakes) {
+    if (intake.get("status") !== "pending") continue;
+    tx.update(intake.ref, {
+      status: "merged",
+      hid,
+      resolvedAt: new Date().toISOString(),
+      note: `Linked on the website to ${displayName(person)}, confirmed by name by ${s.decider.email}. Add anyone else on this form by hand.`,
+    });
+  }
+  tx.update(s.requestRef, { status: "approved", ...decided });
+  return "approved";
+}
+
+/**
+ * Fills in the requester's cached link if clergy linked them in the CMS, so
+ * approving can't link one account to two people.
+ */
+async function refreshRequester(db: Firestore, requestId: string) {
+  const uid = (await db.collection(C.nameMatches).doc(String(requestId)).get()).get("uid");
+  if (typeof uid === "string") await findLink(db, uid);
+}
+
+/** The family's owner answers "is this them?". */
+export async function decideNameMatch(db: Firestore, actor: Actor, requestId: string, approve: boolean): Promise<void> {
+  await findLink(db, actor.uid);
+  await refreshRequester(db, requestId);
+  const outcome = await db.runTransaction(async (tx) => {
+    const { hid, ref, household } = await requireOwnerTx(db, tx, actor.uid);
+    const requestRef = db.collection(C.nameMatches).doc(String(requestId));
+    const request = (await tx.get(requestRef)).data() as NameMatchDoc | undefined;
+    if (!request || request.hid !== hid || request.status !== "pending") {
+      throw new MemberError("That request isn't waiting any more.", 404);
+    }
+    return settleNameMatchTx(tx, db, { requestRef, request, hid, ref, household, approve, decider: actor, byOwner: true });
+  });
+  if (outcome === "stale") throw new MemberError(MATCH_GONE, 409);
+}
+
+/** Open name matches for families with no owner, which clergy decide instead. */
+export async function nameMatchesForClergy(db: Firestore) {
+  const pending = await db.collection(C.nameMatches).where("status", "==", "pending").get();
+  const households = new Map<string, StoredHousehold | undefined>();
+  const out: (NameMatchRequest & { hid: string; familyName: string })[] = [];
+  for (const d of pending.docs) {
+    const hid = d.get("hid");
+    if (typeof hid !== "string") continue;
+    if (!households.has(hid)) {
+      households.set(hid, (await db.collection(C.households).doc(hid).get()).data() as StoredHousehold | undefined);
+    }
+    const household = households.get(hid);
+    if (!household || ownerUid(household)) continue;
+    const [open] = await openNameMatches(db, [d], household);
+    if (!open) continue;
+    const head = household.people?.find((p) => p.relation === "head") ?? household.people?.[0];
+    out.push({ ...open, hid, familyName: head?.last ?? "" });
+  }
+  return out;
+}
+
+/** Clergy answer "is this them?" for a family with no owner. A family with an owner decides for itself. */
+export async function decideNameMatchByClergy(
+  db: Firestore,
+  requestId: string,
+  approve: boolean,
+  clergyEmail: string,
+): Promise<void> {
+  await refreshRequester(db, requestId);
+  const outcome = await db.runTransaction(async (tx) => {
+    const requestRef = db.collection(C.nameMatches).doc(String(requestId));
+    const request = (await tx.get(requestRef)).data() as NameMatchDoc | undefined;
+    if (!request || request.status !== "pending" || !request.hid) {
+      throw new MemberError("That request isn't waiting any more.", 404);
+    }
+    const ref = db.collection(C.households).doc(request.hid);
+    const household = ((await tx.get(ref)).data() ?? {}) as StoredHousehold;
+    if (ownerUid(household)) throw new MemberError("This family has an account holder, who decides.", 409);
+    // As in undoLink, the log names the requester's account and the clergy email.
+    const decider: Actor = { uid: request.uid, email: clergyEmail };
+    return settleNameMatchTx(tx, db, {
+      requestRef,
+      request,
+      hid: request.hid,
+      ref,
+      household,
+      approve,
+      decider,
+      byOwner: false,
+    });
+  });
+  if (outcome === "stale") throw new MemberError(MATCH_GONE, 409);
 }

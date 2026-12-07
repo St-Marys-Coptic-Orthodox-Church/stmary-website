@@ -2,17 +2,29 @@ import type { NextRequest } from "next/server";
 import { cmsCorsHeaders } from "@/lib/admin";
 import { memberAuth, memberDb } from "@/lib/members/firebaseAdmin";
 import { MemberError, normalizeEmail } from "@/lib/members/logic";
-import { recentEvents, transferOwnershipByClergy, undoLink } from "@/lib/members/store";
+import {
+  decideNameMatchByClergy,
+  nameMatchesForClergy,
+  recentEvents,
+  transferOwnershipByClergy,
+  undoLink,
+} from "@/lib/members/store";
 
 export const dynamic = "force-dynamic";
 
 // For clergy and admins, from the CMS, with the user's ID token:
-// GET                                  recent link, join and ownership notices
+// GET                                  recent link, join and ownership notices,
+//                                      and name matches for families with no
+//                                      owner ("is this them?")
 // POST { undo: eventId }               undo a link or join
 // POST { transfer: { hid, personId } } make that linked member the family's
 //                                      owner (the owner moved, reposed, or
 //                                      stopped responding)
-// memberEvents is closed to browsers, so the CMS reads it through here.
+// POST { nameMatch: { id, approve } }  decide a name match for a family with
+//                                      no owner; approved, they link and
+//                                      become the owner
+// memberEvents and memberNameMatches are closed to browsers, so the CMS reads
+// them through here.
 
 function reply(request: NextRequest, status: number, body: unknown) {
   return Response.json(body, {
@@ -40,7 +52,9 @@ export function OPTIONS(request: NextRequest) {
 export async function GET(request: NextRequest) {
   const email = await clergyEmail(request);
   if (!email) return reply(request, 403, { error: "Clergy and admins only." });
-  return reply(request, 200, { events: await recentEvents(memberDb()) });
+  const db = memberDb();
+  const [events, nameMatches] = await Promise.all([recentEvents(db), nameMatchesForClergy(db)]);
+  return reply(request, 200, { events, nameMatches });
 }
 
 export async function POST(request: NextRequest) {
@@ -49,9 +63,12 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
   const transfer = body?.transfer;
   const isTransfer = typeof transfer?.hid === "string" && typeof transfer?.personId === "string";
-  if (typeof body?.undo !== "string" && !isTransfer) return reply(request, 400, { error: "Bad request." });
+  const nameMatch = body?.nameMatch;
+  const isNameMatch = typeof nameMatch?.id === "string" && typeof nameMatch?.approve === "boolean";
+  if (typeof body?.undo !== "string" && !isTransfer && !isNameMatch) return reply(request, 400, { error: "Bad request." });
   try {
     if (isTransfer) await transferOwnershipByClergy(memberDb(), transfer.hid, transfer.personId, email);
+    else if (isNameMatch) await decideNameMatchByClergy(memberDb(), nameMatch.id, nameMatch.approve, email);
     else await undoLink(memberDb(), body.undo, email);
     return reply(request, 200, { ok: true });
   } catch (error) {

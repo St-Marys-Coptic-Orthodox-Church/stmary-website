@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/SectionHeader";
-import Onboarding, { RequestSent } from "@/components/members/Onboarding";
+import Onboarding, { NameMatchSent, RequestSent } from "@/components/members/Onboarding";
 import SignOutButton from "@/components/members/SignOutButton";
 import { Notice } from "@/components/members/ui";
 import { memberDb } from "@/lib/members/firebaseAdmin";
@@ -19,6 +19,7 @@ export default async function OnboardingPage() {
     <>
       <PageHeader title="Your family" subtitle={`Signed in as ${member.email}`} />
       <div className="space-y-8">
+        {state.pendingNameMatch && <NameMatchSent />}
         {state.pendingIntake ? (
           <Notice>
             Thank you. Your family&apos;s details are with the clergy, who will add you to the directory. Once they do,

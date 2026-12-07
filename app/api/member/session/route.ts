@@ -34,7 +34,10 @@ export async function POST(request: NextRequest) {
     store.set(SESSION_COOKIE, session, { httpOnly: true, secure, sameSite: "lax", path: "/", maxAge: expiresIn / 1000 });
     store.set(HINT_COOKIE, "1", { httpOnly: false, secure, sameSite: "lax", path: "/", maxAge: expiresIn / 1000 });
 
-    const result = await linkOnSignIn(memberDb(), { uid: claims.uid, email });
+    // Google's display name, to check against the directory when the email
+    // isn't there. Not an email-link account's: those set their own.
+    const name = claims.firebase?.sign_in_provider === "google.com" && typeof claims.name === "string" ? claims.name : "";
+    const result = await linkOnSignIn(memberDb(), { uid: claims.uid, email }, name);
     return json(result);
   } catch (error) {
     return errorResponse(error);

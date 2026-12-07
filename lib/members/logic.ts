@@ -220,6 +220,76 @@ export function findParentHousehold(
 }
 
 // ---------------------------------------------------------------------------
+// Suggesting a person by name
+// ---------------------------------------------------------------------------
+
+/**
+ * A name as compared for suggestions: accents dropped, lowercased, hyphens as
+ * spaces, apostrophes and periods dropped, spaces collapsed. "Abdel-Malak",
+ * "abdel  malak" and "Abdél Malak" are the same name.
+ */
+export function normalizeName(name: unknown): string {
+  if (typeof name !== "string") return "";
+  return name
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[-_\u2010-\u2015]/g, " ")
+    .replace(/['\u2019`.]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export type GivenName = { first: string; last: string };
+
+/**
+ * The ways a full name like "Mary Ann Abdel Malak" splits into a first and a
+ * last name: "Mary" + "Ann Abdel Malak", "Mary Ann" + "Abdel Malak", and so on.
+ */
+export function nameSplits(full: unknown): GivenName[] {
+  const words = normalizeName(full).split(" ").filter(Boolean);
+  const splits: GivenName[] = [];
+  for (let i = 1; i < words.length; i++) {
+    splits.push({ first: words.slice(0, i).join(" "), last: words.slice(i).join(" ") });
+  }
+  return splits;
+}
+
+/** Could this person be the one who gave this name? First name, nickname or Coptic name, and last name. */
+function nameFits(person: StoredPerson, given: GivenName): boolean {
+  const first = normalizeName(given.first);
+  const last = normalizeName(given.last);
+  if (!first || !last || normalizeName(person.last) !== last) return false;
+  return [person.first, person.nickname, person.copticName].some((n) => normalizeName(n) === first);
+}
+
+/**
+ * People a signed-in member might be, by name: living adults (not reposed or
+ * moved) nobody has linked, in families that aren't archived. The name is
+ * either a first and last name (typed during onboarding) or a full display
+ * name (from Google), tried at every split. Exactly one result is suggested
+ * to that family; none or several, and nothing happens.
+ */
+export function findNameMatches(
+  households: { id: string; data: StoredHousehold }[],
+  name: GivenName | string,
+  on = today(),
+): Match[] {
+  const tries = typeof name === "string" ? nameSplits(name) : [name];
+  if (tries.length === 0) return [];
+  const matches: Match[] = [];
+  for (const { id, data } of households) {
+    if (data.archived) continue;
+    for (const person of data.people ?? []) {
+      if (!person?.id || person.uid || person.status === "moved") continue;
+      if (!isLiving(person) || !isAdult(person, on)) continue;
+      if (tries.some((t) => nameFits(person, t))) matches.push({ hid: id, personId: person.id });
+    }
+  }
+  return matches;
+}
+
+// ---------------------------------------------------------------------------
 // What a member sees
 // ---------------------------------------------------------------------------
 

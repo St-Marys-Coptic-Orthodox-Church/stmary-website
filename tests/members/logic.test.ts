@@ -9,12 +9,15 @@ import {
   cleanNewAdult,
   cleanOnboarding,
   findEmailMatches,
+  findNameMatches,
   findParentHousehold,
   isAdult,
   isOwner,
   memberView,
   MemberError,
+  nameSplits,
   normalizeEmail,
+  normalizeName,
   ownerUid,
   type StoredHousehold,
 } from "@/lib/members/logic";
@@ -113,6 +116,64 @@ function linkedFamily(): StoredHousehold {
   h.ownerUid = "uid-bishoy";
   return h;
 }
+
+describe("suggesting a person by name", () => {
+  const one = (data: StoredHousehold, id = "h1") => [{ id, data }];
+
+  test("names compare without case, accents, extra spaces, hyphens or apostrophes", () => {
+    expect(normalizeName("  Abdél-Malak  ")).toBe("abdel malak");
+    expect(normalizeName("ABDEL   malak")).toBe("abdel malak");
+    expect(normalizeName("O\u2019Neil")).toBe("oneil");
+    expect(normalizeName(undefined)).toBe("");
+    expect(nameSplits("Mary Ann Abdel")).toEqual([
+      { first: "mary", last: "ann abdel" },
+      { first: "mary ann", last: "abdel" },
+    ]);
+    expect(nameSplits("Cher")).toEqual([]);
+  });
+
+  test("a first and last name, or a full display name, finds the one unlinked adult", () => {
+    expect(findNameMatches(one(family()), { first: " marina ", last: "TESTFAMILY" }, ON)).toEqual([{ hid: "h1", personId: "p2" }]);
+    expect(findNameMatches(one(family()), "Marína Test-family", ON)).toEqual([]);
+    const h = family();
+    h.people![1].last = "Abdel-Malak";
+    expect(findNameMatches(one(h), "Marina Abdel Malak", ON)).toEqual([{ hid: "h1", personId: "p2" }]);
+    expect(findNameMatches(one(h), { first: "Marina", last: "abdel  malák" }, ON)).toEqual([{ hid: "h1", personId: "p2" }]);
+  });
+
+  test("a nickname or Coptic name counts as the first name, with the last name", () => {
+    const h = family();
+    h.people![0].nickname = "Bob";
+    h.people![0].copticName = "Pishoy";
+    expect(findNameMatches(one(h), "Bob Testfamily", ON)).toEqual([{ hid: "h1", personId: "p1" }]);
+    expect(findNameMatches(one(h), { first: "pishoy", last: "testfamily" }, ON)).toEqual([{ hid: "h1", personId: "p1" }]);
+    expect(findNameMatches(one(h), "Bob Other", ON)).toEqual([]);
+  });
+
+  test("only living adults: not children, not reposed, not moved", () => {
+    expect(findNameMatches(one(family()), "Demiana Testfamily", ON)).toEqual([]); // 11 years old
+    expect(findNameMatches(one(family()), "Youssef Testfamily", ON)).toEqual([]); // a son with no birth year
+    expect(findNameMatches(one(family()), "Abanoub Testfamily", ON)).toEqual([]); // reposed
+    const h = family();
+    h.people![2].status = "moved";
+    expect(findNameMatches(one(h), "Kyrillos Testfamily", ON)).toEqual([]);
+    expect(findNameMatches(one(family()), "Kyrillos Testfamily", ON)).toEqual([{ hid: "h1", personId: "p3" }]);
+  });
+
+  test("only people nobody has linked, in families that aren't archived", () => {
+    const h = family();
+    h.people![1].uid = "someone";
+    expect(findNameMatches(one(h), "Marina Testfamily", ON)).toEqual([]);
+    expect(findNameMatches(one({ ...family(), archived: true }), "Marina Testfamily", ON)).toEqual([]);
+  });
+
+  test("several candidates come back as several, so no request is made", () => {
+    const matches = findNameMatches([...one(family()), ...one(family(), "h2")], "Marina Testfamily", ON);
+    expect(matches).toHaveLength(2);
+    expect(findNameMatches(one(family()), { first: "", last: "Testfamily" }, ON)).toEqual([]);
+    expect(findNameMatches(one(family()), "", ON)).toEqual([]);
+  });
+});
 
 describe("owners", () => {
   test("the owner is the linked, living account in ownerUid", () => {

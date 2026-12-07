@@ -225,7 +225,8 @@ describe("other directory collections", () => {
 
 describe("member collections (server only)", () => {
   const MEMBER_COLLECTIONS = [
-    "memberLinks", "memberInvites", "memberJoinRequests", "memberTransferRequests", "memberEvents", "memberChanges",
+    "memberLinks", "memberInvites", "memberJoinRequests", "memberTransferRequests", "memberNameMatches",
+    "memberEvents", "memberChanges",
   ];
   // A website member: signed in with a verified email, linked to a family, not on the CMS list.
   const member = () =>
