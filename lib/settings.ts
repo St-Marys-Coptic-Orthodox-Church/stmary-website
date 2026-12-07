@@ -25,7 +25,7 @@ const defaults: SiteSettings = {
   address: "2100 West Frontage Road, Palatine, IL 60067",
   phone: "+1 224-210-5859",
   email: "treasurer@stmarychicago.com",
-  donateUrl: "/donate",
+  donateUrl: "https://www.paypal.com/donate/?hosted_button_id=VUQGZB8573QDU",
   announcementsUrl: "https://drive.google.com/file/d/1NEj6SFrEySZPnaenptwk2hEncGppmXs8/view",
   announcementsArchiveUrl: "https://drive.google.com/drive/folders/1mx0GoCi6zHezMRb5btJfswPBTmAfT81X",
   virtualMeetingsUrl: "https://stmary-online.web.app",

@@ -41,10 +41,11 @@ service firebase.storage {
         && firestore.exists(/databases/(default)/documents/admins/$(myEmail()));
     }
 
-    // An image no larger than 10 MB.
+    // A JPEG, PNG, WebP or GIF image no larger than 10 MB. SVG is refused: it
+    // can carry scripts, and these files are public.
     function isValidImageUpload() {
       return request.resource.size <= 10 * 1024 * 1024
-        && request.resource.contentType.matches('image/.*');
+        && request.resource.contentType.matches('image/(jpeg|png|webp|gif)');
     }
 
     // ===============================================================
@@ -61,10 +62,12 @@ service firebase.storage {
       allow delete: if isAdmin();
     }
 
-    // Old-site archive: public read, no client writes.
+    // Old-site archive: public read. No uploads from the CMS, but admins may
+    // delete a file when the sermon or article that uses it is deleted.
     match /archive/{type}/{file} {
       allow read: if true;
-      allow write: if false;
+      allow create, update: if false;
+      allow delete: if isAdmin();
     }
 
     // Everything else: denied.

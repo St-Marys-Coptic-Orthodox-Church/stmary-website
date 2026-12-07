@@ -16,7 +16,7 @@ export function imageProperty(name: string, folder: string) {
         dataType: "string",
         storage: {
             storagePath: `images/${folder}`,
-            acceptedFiles: ["image/*"],
+            acceptedFiles: ["image/jpeg", "image/png", "image/webp", "image/gif"],
             maxSize: 10 * 1024 * 1024,
             storeUrl: true
         }
