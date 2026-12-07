@@ -3,6 +3,7 @@ import type { EntityCollection, EntityOnPreSaveProps } from "@firecms/core";
 import type { Role } from "../roles";
 import { DayField } from "./DayField";
 import { addressLine, DAY_PATTERN, emailOf, familyName, today, uid } from "./helpers";
+import { levelsView } from "./LevelsView";
 import { PersonField } from "./PersonField";
 import type { Household, Person, Status, Visit } from "./types";
 import { COLLECTIONS, RANKS, VISIT_TYPES } from "./types";
@@ -222,6 +223,7 @@ function familiesCollection(role: Role): EntityCollection {
         callbacks: { onPreSave: onFamilyPreSave },
         // Servants never get the pastoral parts, so the CMS never asks for them.
         subcollections: clergy ? [visitsCollection() as EntityCollection] : undefined,
+        entityViews: clergy ? [levelsView] : undefined,
         propertiesOrder: ["family", "address", "people", "archived", "unlisted",
             "street", "city", "state", "zip", "lat", "lng", "geoPrecision", "createdAt", "updatedAt", "updatedBy"],
         additionalFields: [
