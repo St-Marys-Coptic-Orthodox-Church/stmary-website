@@ -13,6 +13,7 @@ import { createHash, randomBytes } from "node:crypto";
 import {
   FieldValue,
   Timestamp,
+  type DocumentData,
   type DocumentReference,
   type Firestore,
   type QueryDocumentSnapshot,
@@ -584,6 +585,62 @@ export async function listRequests(db: Firestore, actor: Actor): Promise<OwnerRe
   };
 }
 
+type JoinDecision = { approve?: unknown; personId?: unknown; relation?: unknown };
+
+/** Fills in a requester's cached link, so approving can't link one account to two people. */
+async function refreshRequesterOf(db: Firestore, collection: string, requestId: string) {
+  const uid = (await db.collection(collection).doc(String(requestId)).get()).get("uid");
+  if (typeof uid === "string") await findLink(db, uid);
+}
+
+/**
+ * Decides a join request inside a transaction, for the owner or (in a family
+ * with no owner) clergy. Approved, the requester is linked to a listed adult
+ * other than the head or spouse, or added with the relation chosen; with no
+ * owner they become the owner, as the first member to link always does.
+ */
+async function settleJoinTx(
+  tx: Transaction,
+  db: Firestore,
+  s: {
+    requestRef: DocumentReference;
+    request: DocumentData;
+    hid: string;
+    ref: DocumentReference;
+    household: StoredHousehold;
+    decision: JoinDecision;
+    decider: Actor;
+  },
+): Promise<"approved" | "declined" | "stale"> {
+  const { request, hid, household, decision } = s;
+  const requester: Actor = { uid: request.uid, email: request.email };
+  const linkRef = db.collection(C.links).doc(requester.uid);
+  const alreadyLinked = (await tx.get(linkRef)).exists;
+  const decided = { decidedAt: Timestamp.now(), decidedBy: s.decider.email };
+  if (decision.approve !== true) {
+    tx.update(s.requestRef, { status: "declined", ...decided });
+    return "declined";
+  }
+  if (alreadyLinked) {
+    tx.update(s.requestRef, { status: "stale", ...decided });
+    return "stale";
+  }
+  const addPerson =
+    typeof decision.personId === "string"
+      ? undefined
+      : cleanNewAdult(
+          { first: request.first, last: request.last, dob: request.dob, phone: request.phone, relation: cleanRelationForJoin(decision.relation) },
+          requester.email,
+        );
+  const { people, person, change } = joinPeople(household, requester, { personId: decision.personId, addPerson });
+  tx.update(s.ref, { people, familyName: familyNameOf(people), ...ownerIfNone(household, requester.uid), ...stamp(s.decider.email) });
+  tx.set(linkRef, { hid, personId: person.id, at: Timestamp.now() });
+  tx.update(s.requestRef, { status: "approved", personId: person.id, ...decided });
+  logEvent(tx, db, { type: "joined-request", actor: requester, hid, person, by: s.decider.email });
+  logChange(tx, db, { hid, actor: s.decider, action: "approve-join", changes: [change] });
+  return "approved";
+}
+
 /**
  * The owner approves a join request (linking the requester to a listed adult
  * other than the head or spouse, or adding them with the relation the owner
@@ -593,13 +650,12 @@ export async function decideJoinRequest(
   db: Firestore,
   actor: Actor,
   requestId: string,
-  decision: { approve?: unknown; personId?: unknown; relation?: unknown },
+  decision: JoinDecision,
 ): Promise<void> {
   await findLink(db, actor.uid);
   // Fills in the requester's cached link if clergy linked them in the CMS,
   // so the check below can't link one account to two people.
-  const requesterUid = (await db.collection(C.joinRequests).doc(String(requestId)).get()).get("uid");
-  if (typeof requesterUid === "string") await findLink(db, requesterUid);
+  await refreshRequesterOf(db, C.joinRequests, requestId);
   const outcome = await db.runTransaction(async (tx) => {
     const { hid, ref, household } = await requireOwnerTx(db, tx, actor.uid);
     const requestRef = db.collection(C.joinRequests).doc(String(requestId));
@@ -607,41 +663,55 @@ export async function decideJoinRequest(
     if (!request || request.hid !== hid || request.status !== "pending") {
       throw new MemberError("That request isn't waiting any more.", 404);
     }
-    const requester: Actor = { uid: request.uid, email: request.email };
-    const linkRef = db.collection(C.links).doc(requester.uid);
-    const alreadyLinked = (await tx.get(linkRef)).exists;
-    const decided = { decidedAt: Timestamp.now(), decidedBy: actor.email };
-    if (decision.approve !== true) {
-      tx.update(requestRef, { status: "declined", ...decided });
-      return "declined";
-    }
-    if (alreadyLinked) {
-      tx.update(requestRef, { status: "stale", ...decided });
-      return "stale";
-    }
-    const addPerson =
-      typeof decision.personId === "string"
-        ? undefined
-        : cleanNewAdult(
-            { first: request.first, last: request.last, dob: request.dob, phone: request.phone, relation: cleanRelationForJoin(decision.relation) },
-            requester.email,
-          );
-    const { people, person, change } = joinPeople(household, requester, { personId: decision.personId, addPerson });
-    tx.update(ref, { people, familyName: familyNameOf(people), ...stamp(actor.email) });
-    tx.set(linkRef, { hid, personId: person.id, at: Timestamp.now() });
-    tx.update(requestRef, { status: "approved", personId: person.id, ...decided });
-    logEvent(tx, db, { type: "joined-request", actor: requester, hid, person, by: actor.email });
-    logChange(tx, db, { hid, actor, action: "approve-join", changes: [change] });
-    return "approved";
+    return settleJoinTx(tx, db, { requestRef, request, hid, ref, household, decision, decider: actor });
   });
   if (outcome === "stale") throw new MemberError("They've already joined a family.", 409);
 }
 
 /**
- * The owner decides a transfer request. Approved: the requester is linked to
- * the head or spouse they claimed and becomes the owner; the old owner stays
- * linked as a regular member. Declined: nothing changes.
+ * Decides a transfer request inside a transaction. Approved: the requester is
+ * linked to the head or spouse they claimed and becomes the owner; any old
+ * owner stays linked as a regular member. Declined: nothing changes.
  */
+async function settleTransferTx(
+  tx: Transaction,
+  db: Firestore,
+  s: {
+    requestRef: DocumentReference;
+    request: DocumentData;
+    hid: string;
+    ref: DocumentReference;
+    household: StoredHousehold;
+    approve: boolean;
+    decider: Actor;
+  },
+): Promise<"approved" | "declined" | "stale"> {
+  const { request } = s;
+  const requester: Actor = { uid: request.uid, email: request.email };
+  const alreadyLinked = (await tx.get(db.collection(C.links).doc(requester.uid))).exists;
+  const decided = { decidedAt: Timestamp.now(), decidedBy: s.decider.email };
+  if (!s.approve) {
+    tx.update(s.requestRef, { status: "declined", ...decided });
+    return "declined";
+  }
+  if (alreadyLinked) {
+    tx.update(s.requestRef, { status: "stale", ...decided });
+    return "stale";
+  }
+  approveTransferTx(tx, db, {
+    hid: s.hid,
+    ref: s.ref,
+    household: s.household,
+    owner: s.decider,
+    requester,
+    personId: request.personId,
+    action: "approve-transfer",
+  });
+  tx.update(s.requestRef, { status: "approved", ...decided });
+  return "approved";
+}
+
+/** The owner decides a transfer request (see settleTransferTx). */
 export async function decideTransfer(
   db: Firestore,
   actor: Actor,
@@ -649,8 +719,7 @@ export async function decideTransfer(
   approve: boolean,
 ): Promise<void> {
   await findLink(db, actor.uid);
-  const requesterUid = (await db.collection(C.transfers).doc(String(requestId)).get()).get("uid");
-  if (typeof requesterUid === "string") await findLink(db, requesterUid);
+  await refreshRequesterOf(db, C.transfers, requestId);
   const outcome = await db.runTransaction(async (tx) => {
     const { hid, ref, household } = await requireOwnerTx(db, tx, actor.uid);
     const requestRef = db.collection(C.transfers).doc(String(requestId));
@@ -658,29 +727,16 @@ export async function decideTransfer(
     if (!request || request.hid !== hid || request.status !== "pending") {
       throw new MemberError("That request isn't waiting any more.", 404);
     }
-    const requester: Actor = { uid: request.uid, email: request.email };
-    const linkRef = db.collection(C.links).doc(requester.uid);
-    const alreadyLinked = (await tx.get(linkRef)).exists;
-    const decided = { decidedAt: Timestamp.now(), decidedBy: actor.email };
-    if (!approve) {
-      tx.update(requestRef, { status: "declined", ...decided });
-      return "declined";
-    }
-    if (alreadyLinked) {
-      tx.update(requestRef, { status: "stale", ...decided });
-      return "stale";
-    }
-    approveTransferTx(tx, db, { hid, ref, household, owner: actor, requester, personId: request.personId, action: "approve-transfer" });
-    tx.update(requestRef, { status: "approved", ...decided });
-    return "approved";
+    return settleTransferTx(tx, db, { requestRef, request, hid, ref, household, approve, decider: actor });
   });
   if (outcome === "stale") throw new MemberError("They've already joined a family.", 409);
 }
 
 /**
- * The owner approves someone as the head or spouse: they're linked to that
- * person and become the owner; the old owner stays linked as a regular member.
- * Shared by transfer requests and name matches.
+ * Someone is approved as the head or spouse: they're linked to that person
+ * and become the owner; the old owner, if any, stays linked as a regular
+ * member. Shared by transfer requests and name matches. `owner` is whoever
+ * decided: the owner, or clergy for a family with no owner.
  */
 function approveTransferTx(
   tx: Transaction,
@@ -703,7 +759,7 @@ function approveTransferTx(
     hid: t.hid,
     actor: t.owner,
     action: t.action,
-    changes: [change, { field: "ownerUid", from: t.owner.uid, to: t.requester.uid }],
+    changes: [change, { field: "ownerUid", from: ownerUid(t.household) ?? "", to: t.requester.uid }],
   });
 }
 
@@ -879,10 +935,7 @@ async function settleNameMatchTx(
  * Fills in the requester's cached link if clergy linked them in the CMS, so
  * approving can't link one account to two people.
  */
-async function refreshRequester(db: Firestore, requestId: string) {
-  const uid = (await db.collection(C.nameMatches).doc(String(requestId)).get()).get("uid");
-  if (typeof uid === "string") await findLink(db, uid);
-}
+const refreshRequester = (db: Firestore, requestId: string) => refreshRequesterOf(db, C.nameMatches, requestId);
 
 /** The family's owner answers "is this them?". */
 export async function decideNameMatch(db: Firestore, actor: Actor, requestId: string, approve: boolean): Promise<void> {
@@ -903,20 +956,14 @@ export async function decideNameMatch(db: Firestore, actor: Actor, requestId: st
 /** Open name matches for families with no owner, which clergy decide instead. */
 export async function nameMatchesForClergy(db: Firestore) {
   const pending = await db.collection(C.nameMatches).where("status", "==", "pending").get();
-  const households = new Map<string, StoredHousehold | undefined>();
-  const out: (NameMatchRequest & { hid: string; familyName: string })[] = [];
+  const family = ownerlessFamilies(db);
+  const out: (NameMatchRequest & { hid: string; familyName: string; createdAt: string | null })[] = [];
   for (const d of pending.docs) {
-    const hid = d.get("hid");
-    if (typeof hid !== "string") continue;
-    if (!households.has(hid)) {
-      households.set(hid, (await db.collection(C.households).doc(hid).get()).data() as StoredHousehold | undefined);
-    }
-    const household = households.get(hid);
-    if (!household || ownerUid(household)) continue;
-    const [open] = await openNameMatches(db, [d], household);
+    const found = await family(d.get("hid"));
+    if (!found) continue;
+    const [open] = await openNameMatches(db, [d], found.household);
     if (!open) continue;
-    const head = household.people?.find((p) => p.relation === "head") ?? household.people?.[0];
-    out.push({ ...open, hid, familyName: head?.last ?? "" });
+    out.push({ ...open, hid: found.hid, familyName: found.familyName, createdAt: isoTime(d.get("createdAt")) });
   }
   return out;
 }
@@ -952,4 +999,161 @@ export async function decideNameMatchByClergy(
     });
   });
   if (outcome === "stale") throw new MemberError(MATCH_GONE, 409);
+}
+
+// ---------------------------------------------------------------------------
+// Clergy decide for families with no owner
+// ---------------------------------------------------------------------------
+//
+// Join and transfer requests go to the family's owner. A family nobody has
+// signed in to yet has no owner, and undoing the owner's link (or the owner
+// reposing) leaves one without; clergy decide those requests instead, through
+// /api/member/clergy, with the same rules the owner follows. Once the family
+// has an owner again, the owner decides.
+
+function isoTime(value: unknown): string | null {
+  return value instanceof Timestamp ? value.toDate().toISOString() : null;
+}
+
+/** Looks up households by id, once each, and returns only those with no current owner. */
+function ownerlessFamilies(db: Firestore) {
+  const cache = new Map<string, StoredHousehold | undefined>();
+  return async (hid: unknown) => {
+    if (typeof hid !== "string" || !hid) return null;
+    if (!cache.has(hid)) cache.set(hid, (await db.collection(C.households).doc(hid).get()).data() as StoredHousehold | undefined);
+    const household = cache.get(hid);
+    if (!household || ownerUid(household)) return null;
+    return { hid, household, familyName: familyNameOf(household.people), archived: !!household.archived };
+  };
+}
+
+export type ClergyJoinRequest = {
+  id: string;
+  first: string;
+  last: string;
+  email: string;
+  parentEmail: string;
+  hid: string;
+  familyName: string;
+  archived: boolean;
+  createdAt: string | null;
+  /** Listed adults nobody has linked, other than the head or spouse, whom approving may link them to. */
+  people: { id: string; name: string }[];
+};
+
+/** Pending join requests for families with no owner. */
+export async function joinRequestsForClergy(db: Firestore): Promise<ClergyJoinRequest[]> {
+  const pending = await db.collection(C.joinRequests).where("status", "==", "pending").get();
+  const family = ownerlessFamilies(db);
+  const out: ClergyJoinRequest[] = [];
+  for (const d of pending.docs) {
+    const found = await family(d.get("hid"));
+    if (!found) continue;
+    out.push({
+      id: d.id,
+      first: String(d.get("first") ?? ""),
+      last: String(d.get("last") ?? ""),
+      email: String(d.get("email") ?? ""),
+      parentEmail: String(d.get("parentEmail") ?? ""),
+      hid: found.hid,
+      familyName: found.familyName,
+      archived: found.archived,
+      createdAt: isoTime(d.get("createdAt")),
+      people: claimablePeople(found.household)
+        .filter((p) => !p.needsApproval)
+        .map((p) => ({ id: p.id, name: [p.first, p.last].filter(Boolean).join(" ") })),
+    });
+  }
+  return out;
+}
+
+export type ClergyTransferRequest = {
+  id: string;
+  email: string;
+  hid: string;
+  familyName: string;
+  archived: boolean;
+  personId: string;
+  personName: string;
+  createdAt: string | null;
+};
+
+/** Pending transfer requests (an invitee who says they're the head or spouse) for families with no owner. */
+export async function transferRequestsForClergy(db: Firestore): Promise<ClergyTransferRequest[]> {
+  const pending = await db.collection(C.transfers).where("status", "==", "pending").get();
+  const family = ownerlessFamilies(db);
+  const out: ClergyTransferRequest[] = [];
+  for (const d of pending.docs) {
+    const found = await family(d.get("hid"));
+    if (!found) continue;
+    const personId = String(d.get("personId") ?? "");
+    out.push({
+      id: d.id,
+      email: String(d.get("email") ?? ""),
+      hid: found.hid,
+      familyName: found.familyName,
+      archived: found.archived,
+      personId,
+      personName: displayName(found.household.people?.find((p) => p.id === personId)),
+      createdAt: isoTime(d.get("createdAt")),
+    });
+  }
+  return out;
+}
+
+/** A request and its family, for clergy: still pending, and the family still has no owner. */
+async function ownerlessRequestTx(
+  tx: Transaction,
+  db: Firestore,
+  s: { collection: string; requestId: string; approve: boolean; clergyEmail: string },
+) {
+  const requestRef = db.collection(s.collection).doc(String(s.requestId));
+  const request = (await tx.get(requestRef)).data();
+  if (!request || request.status !== "pending" || typeof request.hid !== "string" || !request.hid) {
+    throw new MemberError("That request isn't waiting any more.", 404);
+  }
+  const ref = db.collection(C.households).doc(request.hid);
+  const household = (await tx.get(ref)).data() as StoredHousehold | undefined;
+  if (!household) throw new MemberError("That family is no longer in the directory.", 404);
+  if (ownerUid(household)) throw new MemberError("This family has an account holder, who decides.", 409);
+  if (s.approve && household.archived) {
+    throw new MemberError("That family is archived. Decline the request, or restore the family first.", 409);
+  }
+  // As in undoLink, the log names the requester's account and the clergy email.
+  const decider: Actor = { uid: String(request.uid), email: s.clergyEmail };
+  return { requestRef, request, hid: request.hid as string, ref, household, decider };
+}
+
+/** Clergy decide a join request for a family with no owner. Approved, the requester links and becomes the owner. */
+export async function decideJoinRequestByClergy(
+  db: Firestore,
+  requestId: string,
+  decision: JoinDecision,
+  clergyEmail: string,
+): Promise<void> {
+  await refreshRequesterOf(db, C.joinRequests, requestId);
+  const approve = decision.approve === true;
+  const outcome = await db.runTransaction(async (tx) => {
+    const r = await ownerlessRequestTx(tx, db, { collection: C.joinRequests, requestId, approve, clergyEmail });
+    return settleJoinTx(tx, db, { ...r, decision });
+  });
+  if (outcome === "stale") throw new MemberError("They've already joined a family.", 409);
+}
+
+/**
+ * Clergy decide a transfer request for a family with no owner. Approved, the
+ * requester links to the head or spouse they claimed and becomes the owner.
+ */
+export async function decideTransferByClergy(
+  db: Firestore,
+  requestId: string,
+  approve: boolean,
+  clergyEmail: string,
+): Promise<void> {
+  await refreshRequesterOf(db, C.transfers, requestId);
+  const outcome = await db.runTransaction(async (tx) => {
+    const r = await ownerlessRequestTx(tx, db, { collection: C.transfers, requestId, approve, clergyEmail });
+    return settleTransferTx(tx, db, { ...r, approve });
+  });
+  if (outcome === "stale") throw new MemberError("They've already joined a family.", 409);
 }

@@ -11,12 +11,15 @@ import {
   C,
   createInvite,
   decideJoinRequest,
+  decideJoinRequestByClergy,
   decideNameMatch,
   decideNameMatchByClergy,
   decideTransfer,
+  decideTransferByClergy,
   findLink,
   getFamily,
   hashToken,
+  joinRequestsForClergy,
   linkOnSignIn,
   listRequests,
   nameMatchesForClergy,
@@ -26,6 +29,7 @@ import {
   requestJoin,
   submitOnboarding,
   transferOwnershipByClergy,
+  transferRequestsForClergy,
   undoLink,
   updateFamily,
   type Actor,
@@ -640,6 +644,116 @@ describe.skipIf(!running)("member store on the emulators", () => {
       await expect(transferOwnershipByClergy(db, "hs1", "f2", "clergy@example.com")).rejects.toThrow(/signed in/);
       await expect(transferOwnershipByClergy(db, "nope", "f2", "clergy@example.com")).rejects.toThrow(/signed in/);
       expect((await household()).ownerUid).toBe(father.uid);
+    });
+  });
+
+  describe("clergy decide requests for families with no owner", () => {
+    const form = { first: "Peter", last: "Sample", dob: "2003-03-03", phone: "555-0177" };
+    const mina: Actor = { uid: "uid-mina", email: "mina.sample@example.com" };
+
+    test("a join request to a family nobody has signed in to goes to clergy; approving links and makes them the owner", async () => {
+      await requestJoin(db, son, { ...form, parentEmail: father.email });
+      await requestJoin(db, stranger, { ...form, parentEmail: "nobody@example.com" });
+      const [request, ...rest] = await joinRequestsForClergy(db);
+      expect(rest).toEqual([]);
+      expect(request).toMatchObject({
+        id: son.uid,
+        first: "Peter",
+        email: son.email,
+        parentEmail: father.email,
+        hid: "hs1",
+        familyName: "Sample",
+        archived: false,
+        people: [{ id: "f3", name: "Peter Sample" }], // never the head or spouse
+      });
+      expect(Date.parse(request.createdAt!)).not.toBeNaN();
+
+      await expect(decideJoinRequestByClergy(db, son.uid, { approve: true, personId: "f2" }, "clergy@example.com")).rejects.toThrow(/can't be linked/);
+      await decideJoinRequestByClergy(db, son.uid, { approve: true, personId: "f3" }, "clergy@example.com");
+      const h = await household();
+      expect(h.people[2].uid).toBe(son.uid);
+      expect(h.ownerUid).toBe(son.uid); // the first member to link owns the family
+      expect(h.updatedBy).toBe("clergy@example.com");
+      expect((await db.collection(C.joinRequests).doc(son.uid).get()).data()).toMatchObject({ status: "approved", decidedBy: "clergy@example.com" });
+      const event = (await recentEvents(db)).find((e) => e.type === "joined-request");
+      expect(event).toMatchObject({ email: son.email, by: "clergy@example.com", personId: "f3" });
+      expect(await joinRequestsForClergy(db)).toEqual([]);
+      await expect(decideJoinRequestByClergy(db, son.uid, { approve: true, personId: "f3" }, "clergy@example.com")).rejects.toThrow(/isn't waiting/);
+
+      // And clergy can undo it like any other link.
+      await undoLink(db, event!.id, "clergy@example.com");
+      expect((await household()).people[2].uid).toBeUndefined();
+      expect((await household()).ownerUid).toBeUndefined();
+    });
+
+    test("clergy decline, or add the requester as a new person; once there's an owner, the owner decides", async () => {
+      await requestJoin(db, mina, { first: "Mina", last: "Sample", dob: "1998-01-01", parentEmail: father.email });
+      await requestJoin(db, son, { ...form, parentEmail: father.email });
+      await decideJoinRequestByClergy(db, son.uid, { approve: false }, "clergy@example.com");
+      expect((await db.collection(C.joinRequests).doc(son.uid).get()).get("status")).toBe("declined");
+      expect((await joinRequestsForClergy(db)).map((r) => r.id)).toEqual([mina.uid]);
+
+      await expect(decideJoinRequestByClergy(db, mina.uid, { approve: true, relation: "spouse" }, "clergy@example.com")).rejects.toThrow(/relation/);
+      await decideJoinRequestByClergy(db, mina.uid, { approve: true, relation: "daughter" }, "clergy@example.com");
+      const h = await household();
+      expect(h.people.at(-1)).toMatchObject({ first: "Mina", relation: "daughter", uid: mina.uid, email: mina.email });
+      expect(h.ownerUid).toBe(mina.uid);
+
+      // The family has an owner now: a new request is theirs, not clergy's.
+      await requestJoin(db, stranger, { ...form, parentEmail: father.email });
+      expect(await joinRequestsForClergy(db)).toEqual([]);
+      expect((await listRequests(db, mina)).join.map((r) => r.id)).toEqual([stranger.uid]);
+      await expect(decideJoinRequestByClergy(db, stranger.uid, { approve: false }, "clergy@example.com")).rejects.toThrow(/account holder/);
+    });
+
+    test("a transfer request left with no owner (clergy undid the owner's link) goes to clergy", async () => {
+      await fatherOwns();
+      const { token } = await createInvite(db, father);
+      expect(await acceptInvite(db, mother, token, { personId: "f2" })).toBe("requested");
+      expect(await transferRequestsForClergy(db)).toEqual([]); // the owner decides
+      await expect(decideTransferByClergy(db, mother.uid, true, "clergy@example.com")).rejects.toThrow(/account holder/);
+
+      const linked = (await recentEvents(db)).find((e) => e.type === "linked")!;
+      await undoLink(db, linked.id, "clergy@example.com");
+      const [request] = await transferRequestsForClergy(db);
+      expect(request).toMatchObject({ id: mother.uid, email: mother.email, hid: "hs1", familyName: "Sample", personId: "f2", personName: "Nadia Sample" });
+      expect(Date.parse(request.createdAt!)).not.toBeNaN();
+
+      await decideTransferByClergy(db, mother.uid, true, "clergy@example.com");
+      const h = await household();
+      expect(h.people[1].uid).toBe(mother.uid);
+      expect(h.ownerUid).toBe(mother.uid);
+      expect((await getFamily(db, mother.uid))?.isOwner).toBe(true);
+      const event = (await recentEvents(db)).find((e) => e.type === "owner-transfer");
+      expect(event).toMatchObject({ email: mother.email, by: "clergy@example.com", personId: "f2" });
+      const change = (await db.collection(C.changes).where("action", "==", "approve-transfer").get()).docs[0].data();
+      expect(change.changes).toContainEqual({ field: "ownerUid", from: "", to: mother.uid });
+      expect(await transferRequestsForClergy(db)).toEqual([]);
+      await expect(decideTransferByClergy(db, mother.uid, true, "clergy@example.com")).rejects.toThrow(/isn't waiting/);
+    });
+
+    test("a declined transfer changes nothing; an archived family's request can only be declined", async () => {
+      await fatherOwns();
+      const { token } = await createInvite(db, father);
+      await acceptInvite(db, mother, token, { personId: "f2" });
+      await undoLink(db, (await recentEvents(db)).find((e) => e.type === "linked")!.id, "clergy@example.com");
+      await decideTransferByClergy(db, mother.uid, false, "clergy@example.com");
+      expect((await household()).people[1].uid).toBeUndefined();
+      expect((await db.collection(C.transfers).doc(mother.uid).get()).get("status")).toBe("declined");
+
+      await requestJoin(db, son, { ...form, parentEmail: father.email });
+      await db.collection(C.households).doc("hs1").update({ archived: true });
+      expect((await joinRequestsForClergy(db)).map((r) => [r.id, r.archived])).toEqual([[son.uid, true]]);
+      await expect(decideJoinRequestByClergy(db, son.uid, { approve: true, personId: "f3" }, "clergy@example.com")).rejects.toThrow(/archived/);
+      await decideJoinRequestByClergy(db, son.uid, { approve: false }, "clergy@example.com");
+      expect(await joinRequestsForClergy(db)).toEqual([]);
+    });
+
+    test("name matches for clergy say when they were made", async () => {
+      await linkOnSignIn(db, { uid: "uid-nadia-alt", email: "nadia.personal@example.com" }, "Nadia Sample");
+      const [match] = await nameMatchesForClergy(db);
+      expect(match).toMatchObject({ hid: "hs1", familyName: "Sample", personName: "Nadia Sample", email: "nadia.personal@example.com" });
+      expect(Date.parse(match.createdAt!)).not.toBeNaN();
     });
   });
 
