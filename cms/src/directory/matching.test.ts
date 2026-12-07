@@ -70,6 +70,20 @@ describe("adding and merging", () => {
         expect(h.people!.find(p => p.relation === "head")?.uid).toBe("member-1");
     });
 
+    test("a website sign-up's sender owns the new family; other entries have no owner", () => {
+        expect(householdFromIntake(entry).ownerUid).toBe("member-1");
+        expect(householdFromIntake({ ...entry, uid: undefined })).not.toHaveProperty("ownerUid");
+    });
+
+    test("merging makes the sender the owner only if the family has none", () => {
+        const family = { id: "h", people: [{ id: "a", first: "Flo", last: "Fresh", relation: "head" as const }] };
+        expect(mergeIntake(family, entry).ownerUid).toBe("member-1");
+        const owned = { id: "h", ownerUid: "owner-0", people: [{ id: "a", first: "Ann", last: "Old", relation: "head" as const, uid: "owner-0" }] };
+        expect(mergeIntake(owned, entry)).not.toHaveProperty("ownerUid");
+        const gone = { ...owned, people: [{ ...owned.people[0], status: "moved" as const }] };
+        expect(mergeIntake(gone, entry).ownerUid).toBe("member-1");
+    });
+
     test("saved coordinates are kept, junk household fields are not", () => {
         const h = householdFromIntake({ id: "i", household: { zip: "60139", lat: 41.5, lng: -88.5, geoPrecision: "rooftop", ...({ tier: "x" } as object) } });
         expect(h).toMatchObject({ lat: 41.5, lng: -88.5, geoPrecision: "rooftop" });

@@ -108,7 +108,11 @@ export async function intakeMerge(d: Intake, hid: string, email: string): Promis
         if (!snap.exists()) throw new Error("That family no longer exists.");
         const r = mergeIntake({ ...snap.data(), id: hid } as Household, d);
         added = r.added.length;
-        tx.update(href, { people: JSON.parse(JSON.stringify(r.people)), ...stamp(email) });
+        tx.update(href, {
+            people: JSON.parse(JSON.stringify(r.people)),
+            ...(r.ownerUid ? { ownerUid: r.ownerUid } : {}),
+            ...stamp(email)
+        });
         tx.update(doc(db(), COLLECTIONS.intake, d.id), { status: "merged", hid, resolvedAt: new Date().toISOString() });
     });
     return added;

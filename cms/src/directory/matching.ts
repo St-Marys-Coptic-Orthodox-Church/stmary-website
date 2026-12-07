@@ -57,15 +57,25 @@ export function householdFromIntake(d: Intake): Omit<Household, "id"> {
     h.lng = ll.lng;
     if (ll.geoPrecision) h.geoPrecision = ll.geoPrecision;
     else if (ll.lat === null) delete h.geoPrecision;
-    return { ...h, unlisted: !!h.unlisted, archived: false, people: intakePeople(d) } as Omit<Household, "id">;
+    const people = intakePeople(d);
+    // A website sign-up's sender is the new family's first member, so its owner.
+    const owner = d.uid && people.some(p => p.uid === d.uid) ? { ownerUid: d.uid } : {};
+    return { ...h, unlisted: !!h.unlisted, archived: false, people, ...owner } as Omit<Household, "id">;
+}
+
+/** The family's owner, if it's still linked to a current member (as the website decides it). */
+function currentOwner(h: Household): string | null {
+    const uid = h.ownerUid;
+    return uid && (h.people || []).some(p => p.uid === uid && live(p)) ? uid : null;
 }
 
 /**
  * The family's people after merging an entry into it: people not already there
  * are added (a second head becomes "other"), and the sender's account is linked
- * to the matching person who is already there, if they have none.
+ * to the matching person who is already there, if they have none. A family with
+ * no current owner gets the sender as its owner.
  */
-export function mergeIntake(h: Household, d: Intake): { people: Person[]; added: Person[] } {
+export function mergeIntake(h: Household, d: Intake): { people: Person[]; added: Person[]; ownerUid?: string } {
     const existing = h.people || [];
     const incoming = intakePeople(d);
     const hasHead = existing.some(p => p.relation === "head" && live(p));
@@ -76,5 +86,8 @@ export function mergeIntake(h: Household, d: Intake): { people: Person[]; added:
         const match = incoming.find(p => p.uid && samePerson(p, q));
         return match && !q.uid ? { ...q, uid: match.uid } : q;
     });
-    return { people: [...people, ...added], added };
+    const all = [...people, ...added];
+    // If the family has no owner yet, the sender becomes it, as on the website.
+    const owner = !currentOwner(h) && d.uid && all.some(p => p.uid === d.uid && live(p)) ? { ownerUid: d.uid } : {};
+    return { people: all, added, ...owner };
 }
