@@ -28,7 +28,8 @@ import {
     useInitialiseFirebase,
 } from "@firecms/firebase";
 import { CenteredView } from "@firecms/ui";
-import type { EntityCollectionsBuilder } from "@firecms/core";
+import type { CMSViewsBuilder, EntityCollectionsBuilder } from "@firecms/core";
+import { directoryCollections, directoryViews } from "./directory";
 import { adminsCollection } from "./collections/admins";
 import { siteTextCollection, themeCollection } from "./collections/appearance";
 import {
@@ -119,8 +120,15 @@ function App() {
     const collections: EntityCollectionsBuilder = useCallback(async ({ user }) => {
         if (!firebaseApp) return [];
         const role = await fetchRole(firebaseApp, user?.email).catch(() => null);
-        return canEditWebsite(role) ? websiteCollections : [];
+        return [...directoryCollections(role), ...(canEditWebsite(role) ? websiteCollections : [])];
     }, [firebaseApp, websiteCollections]);
+
+    // The directory's custom pages (dashboard, visits, Data Health and so on).
+    const views: CMSViewsBuilder = useCallback(async ({ user }) => {
+        if (!firebaseApp) return [];
+        const role = await fetchRole(firebaseApp, user?.email).catch(() => null);
+        return directoryViews(role);
+    }, [firebaseApp]);
 
     // Controller used to manage the dark or light color mode
     const modeController = useBuildModeController();
@@ -160,6 +168,7 @@ function App() {
     const navigationController = useBuildNavigationController({
         disabled: authLoading,
         collections,
+        views,
         authController,
         dataSourceDelegate: firestoreDelegate
     });
