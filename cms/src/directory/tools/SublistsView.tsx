@@ -15,11 +15,12 @@ export function SublistsView() {
     const sublists = useLive<SavedSublist>(COLLECTIONS.sublists);
     const [open, setOpen] = useState<string | null>(null);
     const [builder, setBuilder] = useState<{ edit?: SavedSublist } | null>(null);
+    const [builderTier, setBuilderTier] = useState(false);
 
     const active = useMemo(() => sublists.docs.filter(s => !s.archived).sort((a, b) => String(a.name).localeCompare(String(b.name))), [sublists.docs]);
     // Engagement tiers live in each family's pastoral/levels, so they're read
     // only when a filter needs them: one read per family.
-    const needTiers = !!builder || active.some(s => s.type === "auto" && usesTier(s.filter));
+    const needTiers = (!!builder && builderTier) || active.some(s => s.type === "auto" && usesTier(s.filter));
     const tiers = useTiers(households.docs, needTiers);
     const ctx: FilterContext = useMemo(() => ({ households: households.docs, tierOf: tiers ? (h: string, p: string) => tiers[h + ":" + p] : undefined }),
         [households.docs, tiers]);
@@ -29,7 +30,7 @@ export function SublistsView() {
     return <Page title="Sublists" sub="Groups built from filters. Static lists stay fixed. Auto-updating lists follow their filter."
                  actions={!builder && <Btn small={false} onClick={() => { setBuilder({}); setOpen(null); }}>New sublist from filter</Btn>}>
         {error && <Empty>Couldn’t load sublists: {error}</Empty>}
-        {builder && <Builder key={builder.edit?.id || "new"} edit={builder.edit} ctx={ctx} tiersReady={!!tiers}
+        {builder && <Builder key={builder.edit?.id || "new"} edit={builder.edit} ctx={ctx} tiersReady={!!tiers} onTier={setBuilderTier}
                              onDone={id => { setBuilder(null); if (id) setOpen(id); }}/>}
         {current && !builder && <Detail s={current} ctx={ctx} tiersReady={!!tiers || !usesTier(current.filter)}
                                         onClose={() => setOpen(null)} onEdit={() => setBuilder({ edit: current })}/>}
@@ -68,7 +69,9 @@ const L = ({ label, children }: { label: string; children: React.ReactNode }) =>
 
 const blank: SublistFilter = { miles: 5, status: [] };
 
-function Builder({ edit, ctx, tiersReady, onDone }: { edit?: SavedSublist; ctx: FilterContext; tiersReady: boolean; onDone: (id?: string) => void }) {
+function Builder({ edit, ctx, tiersReady, onTier, onDone }: {
+    edit?: SavedSublist; ctx: FilterContext; tiersReady: boolean; onTier: (on: boolean) => void; onDone: (id?: string) => void;
+}) {
     const run = useRun();
     const [f, setF] = useState<SublistFilter>({ ...blank, ...(edit?.filter || {}) });
     const [name, setName] = useState("");
@@ -76,6 +79,8 @@ function Builder({ edit, ctx, tiersReady, onDone }: { edit?: SavedSublist; ctx: 
     const [err, setErr] = useState("");
     const m = useMemo(() => matching(f, ctx), [f, ctx]);
     const waiting = usesTier(f) && !tiersReady;
+    // Ask for engagement levels only once the tier filter is used.
+    useEffect(() => { onTier(usesTier(f)); }, [f, onTier]);
     const set = (k: keyof SublistFilter) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
     const families = useMemo(() => ctx.households.filter(h => !h.archived).sort((a, b) => famLabel(a).localeCompare(famLabel(b))), [ctx.households]);
 
