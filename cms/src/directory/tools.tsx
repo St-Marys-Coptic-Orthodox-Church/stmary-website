@@ -2,6 +2,7 @@ import React from "react";
 import type { CMSView } from "@firecms/core";
 import type { Role } from "../roles";
 import { canSeePastoral } from "../roles";
+import { DataView } from "./tools/DataView";
 import { HealthView } from "./tools/HealthView";
 import { IntakeView } from "./tools/IntakeView";
 import { MapView } from "./tools/MapView";
@@ -30,6 +31,13 @@ export function toolViews(role: Role): CMSView[] {
         icon: "map",
         group: GROUP,
         view: <MapView clergy={clergy}/>
+    }, {
+        path: "directory/data",
+        name: clergy ? "Phone list and export" : "Phone list",
+        description: clergy ? "Printable phone list, CSV import, directory CSV and full backup" : "Printable phone list and CSV import",
+        icon: "contact_phone",
+        group: GROUP,
+        view: <DataView clergy={clergy}/>
     }];
     if (clergy) views.push({
         path: "directory/intake",
