@@ -91,6 +91,11 @@ describe("import-backup", () => {
     for (const [p, data] of Object.entries(docs)) assert.ok(!("id" in data), `${p} has no id field`);
   });
 
+  test("saves each family's name: the head's last name, even if everyone moved", () => {
+    assert.equal(docs["households/hTestOne"].familyName, "Testfamily");
+    assert.equal(docs["households/hTestTwo"].familyName, "Sample");
+  });
+
   test("moves visits into the visits sub-collection, logged by --logged-by", () => {
     const h = docs["households/hTestOne"];
     assert.ok(!("visits" in h), "no visits array left on the household");
