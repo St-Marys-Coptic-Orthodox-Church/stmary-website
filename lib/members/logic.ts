@@ -141,6 +141,19 @@ export function isLiving(person: Pick<StoredPerson, "status">): boolean {
   return person.status !== "reposed";
 }
 
+/**
+ * The family name saved on each household (households.familyName): the head's
+ * last name, else the first current member's, as the CMS shows it. Same rule as
+ * famName / familyNameOf in cms/src/directory/people.ts, where "current" also
+ * leaves out people who moved away.
+ */
+export function familyNameOf(people: StoredPerson[] | undefined): string {
+  const ps = people ?? [];
+  const current = (p: StoredPerson) => p.status !== "reposed" && p.status !== "moved";
+  const head = ps.find((p) => p.relation === "head" && current(p)) ?? ps.find(current) ?? ps[0];
+  return head?.last || "Family";
+}
+
 export function isOwnerRelation(person: Pick<StoredPerson, "relation">): boolean {
   return OWNER_RELATIONS.has(person.relation ?? "");
 }
