@@ -35,3 +35,35 @@ describe("saving a family", () => {
         expect(prepareFamilySave([], [], DAY, newId).familyName).toBe("Family");
     });
 });
+
+describe("saving a family that changed on the website meanwhile", () => {
+    const opened = [p("a", { relation: "head", phone: "111" }), p("b", { relation: "daughter" })];
+
+    test("a member who linked while the form was open stays linked", () => {
+        const stored = [{ ...opened[0] }, { ...opened[1], uid: "acct-sarah" }];
+        const form = [{ ...opened[0], phone: "222" }, { ...opened[1] }]; // clergy changed only the phone
+        const { people } = prepareFamilySave(form, opened, DAY, newId, stored);
+        expect(people[1].uid).toBe("acct-sarah");
+        expect(people[0].phone).toBe("222");
+    });
+
+    test("a field both changed keeps the clergy's edit; a field only the member changed keeps theirs", () => {
+        const stored = [{ ...opened[0], phone: "333", occupation: "Teacher" }, opened[1]];
+        const form = [{ ...opened[0], phone: "222" }, opened[1]];
+        const { people } = prepareFamilySave(form, opened, DAY, newId, stored);
+        expect(people[0]).toMatchObject({ phone: "222", occupation: "Teacher" });
+    });
+
+    test("a child added on the website stays; someone clergy removed stays removed", () => {
+        const stored = [...opened, p("c", { relation: "son", status: "active" })];
+        const form = [opened[0]]; // clergy removed b
+        const ids = prepareFamilySave(form, opened, DAY, newId, stored).people.map(x => x.id);
+        expect(ids).toEqual(["a", "c"]);
+    });
+
+    test("a member who unlinked meanwhile isn't linked again by the old form", () => {
+        const linked = [{ ...opened[0], uid: "acct-1" }];
+        const { people } = prepareFamilySave(linked, linked, DAY, newId, [{ ...opened[0] }]);
+        expect(people[0].uid).toBeUndefined();
+    });
+});
