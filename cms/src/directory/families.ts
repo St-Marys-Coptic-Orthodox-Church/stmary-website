@@ -8,7 +8,7 @@ import { levelsView } from "./LevelsView";
 import { prepareFamilySave } from "./familySave";
 import { PersonField } from "./PersonField";
 import { FamilyField, FamilyPreview } from "./FamilyField";
-import type { Household, Person, Status, Task, Visit } from "./types";
+import type { Household, Status, Task, Visit } from "./types";
 import { COLLECTIONS, RANKS, VISIT_TYPES } from "./types";
 
 // Families, people and tasks. Field names and stored values match the old
