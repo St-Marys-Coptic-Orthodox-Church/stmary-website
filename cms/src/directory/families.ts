@@ -5,7 +5,7 @@ import { DayField } from "./DayField";
 import { addressLine, DAY_PATTERN, emailOf, familyName, today, uid } from "./helpers";
 import { accountsView } from "./AccountsView";
 import { levelsView } from "./LevelsView";
-import { familyNameOf } from "./people";
+import { prepareFamilySave } from "./familySave";
 import { PersonField } from "./PersonField";
 import { FamilyField, FamilyPreview } from "./FamilyField";
 import type { Household, Person, Status, Task, Visit } from "./types";
@@ -153,21 +153,8 @@ const personProperties = {
  * in each person's status history, as the old app's person form did.
  */
 function onFamilyPreSave({ values, previousValues, context }: EntityOnPreSaveProps<HouseholdDoc>) {
-    const date = today();
-    const before = new Map((previousValues?.people ?? []).map(p => [p.id, p]));
-    const people = (values.people ?? []).map((p: Person) => {
-        const old = p.id ? before.get(p.id) : undefined;
-        const person: Person = { ...p, id: p.id || uid() };
-        if (!old && !person.status) person.status = "active";
-        // Also skip when the history already ends with this status, so a save
-        // without previous values can never add duplicates.
-        const last = person.statusHistory?.[person.statusHistory.length - 1];
-        if (person.status && (!old || old.status !== person.status) && last?.status !== person.status) {
-            person.statusHistory = [...(person.statusHistory ?? []), { status: person.status, date }];
-        }
-        return person;
-    });
-    return { ...values, people, familyName: familyNameOf(people), updatedBy: emailOf(context.authController.user) || null };
+    const saved = prepareFamilySave(values.people, previousValues?.people, today(), uid);
+    return { ...values, ...saved, updatedBy: emailOf(context.authController.user) || null };
 }
 
 type VisitDoc = Omit<Visit, "id">;
