@@ -766,6 +766,14 @@ service cloud.firestore {
       allow create, update: if isServant() && isValidHealth(request.resource.data);
     }
 
+    // The CMS MCP server's sign-in records and audit log (mcp/src/config.ts COL):
+    // server-only, written with the Admin SDK. Never readable or writable here.
+    match /mcpClients/{id} { allow read, write: if false; }
+    match /mcpAuthRequests/{id} { allow read, write: if false; }
+    match /mcpCodes/{id} { allow read, write: if false; }
+    match /mcpTokens/{id} { allow read, write: if false; }
+    match /mcpAudit/{id} { allow read, write: if false; }
+
     // Everything else: denied.
     match /{document=**} {
       allow read, write: if false;
