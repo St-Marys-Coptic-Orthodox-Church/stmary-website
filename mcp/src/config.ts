@@ -6,7 +6,7 @@ export const MCP_URL = `${SITE}/mcp`;
 
 /**
  * The only places a sign-in may send its code back to: Claude's and Grok's connector
- * callbacks. A client asking for any other redirect is refused at registration, so an
+ * callbacks (Grok Bot's goes through Cursor). A client asking for any other redirect is refused at registration, so an
  * attacker can't register their own callback and phish an admin's sign-in.
  */
 export const ALLOWED_REDIRECTS = [
@@ -15,7 +15,9 @@ export const ALLOWED_REDIRECTS = [
     "https://grok.com/connectors-oauth-exchange-code/",
     "https://grok.com/connectors-oauth-exchange-code",
     "https://console.x.ai/connectors-oauth-exchange-code/",
-    "https://console.x.ai/connectors-oauth-exchange-code"
+    "https://console.x.ai/connectors-oauth-exchange-code",
+    // Grok Bot signs in through Cursor's agent service (it registers as "Cursor").
+    "https://www.cursor.com/agents/mcp/oauth/callback"
 ];
 
 export const isAllowedRedirect = (uri: string) => ALLOWED_REDIRECTS.includes(uri);
