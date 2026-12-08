@@ -101,3 +101,12 @@ body {
 .cms-sheet-up {
     animation: cms-sheet-up 200ms var(--cms-ease);
 }
+
+@keyframes cms-drop-down {
+    from { transform: translateY(-8px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+}
+
+.cms-drop-down {
+    animation: cms-drop-down 160ms var(--cms-ease);
+}
