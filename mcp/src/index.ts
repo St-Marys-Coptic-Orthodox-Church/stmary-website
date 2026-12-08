@@ -39,7 +39,10 @@ const bearer = requireBearerAuth({
 // function instances don't share sessions and Hosting buffers responses.
 app.post("/mcp", bearer, express.json(), async (req, res) => {
     const server = new McpServer({ name: "stmary-cms", version: "1.0.0" });
-    registerTools(server, String(req.auth?.extra?.email ?? ""));
+    registerTools(server, {
+        email: String(req.auth?.extra?.email ?? ""),
+        grantId: (req.auth?.extra?.grantId as string | null) ?? undefined
+    });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on("close", () => {
         void transport.close();

@@ -13,6 +13,7 @@ import {
 } from "@modelcontextprotocol/sdk/server/auth/errors.js";
 import type { OAuthClientInformationFull, OAuthTokenRevocationRequest, OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
 import { COL, isAllowedRedirect, SITE, TTL } from "./config.js";
+import { createGrant, deleteGrant, exchangeFirebaseSession, extendGrant } from "./asUser.js";
 
 // OAuth for the Claude and Grok connectors. The person signs in on the CMS's own page
 // (mcp-login.html) with the same Google sign-in as the CMS, and only people whose role in
@@ -54,12 +55,13 @@ const clientsStore: OAuthRegisteredClientsStore = {
     }
 };
 
-type TokenDoc = { type: "access" | "refresh"; email: string; clientId: string; expiresAt: Timestamp; resource?: string };
+type TokenDoc = { type: "access" | "refresh"; email: string; clientId: string; expiresAt: Timestamp; resource?: string; grantId?: string };
 
-async function issueTokens(clientId: string, email: string, resource?: string): Promise<OAuthTokens> {
+/** grantId links the tokens to the admin's stored Firebase session (asUser.ts), for writes. */
+async function issueTokens(clientId: string, email: string, resource?: string, grantId?: string): Promise<OAuthTokens> {
     const access = secret(), refresh = secret();
     const batch = db().batch();
-    const base = { email, clientId, createdAt: FieldValue.serverTimestamp(), ...(resource ? { resource } : {}) };
+    const base = { email, clientId, createdAt: FieldValue.serverTimestamp(), ...(resource ? { resource } : {}), ...(grantId ? { grantId } : {}) };
     batch.set(db().collection(COL.tokens).doc(hash(access)), { ...base, type: "access", expiresAt: later(TTL.access) });
     batch.set(db().collection(COL.tokens).doc(hash(refresh)), { ...base, type: "refresh", expiresAt: later(TTL.refresh) });
     await batch.commit();
@@ -77,7 +79,7 @@ async function takeOnce<T>(col: string, id: string): Promise<T | undefined> {
     });
 }
 
-type CodeDoc = { clientId: string; redirectUri: string; codeChallenge: string; email: string; expiresAt: Timestamp; resource?: string };
+type CodeDoc = { clientId: string; redirectUri: string; codeChallenge: string; email: string; expiresAt: Timestamp; resource?: string; grantId?: string };
 
 export const provider: OAuthServerProvider = {
     get clientsStore() {
@@ -110,8 +112,11 @@ export const provider: OAuthServerProvider = {
         const d = await takeOnce<CodeDoc>(COL.codes, hash(code));
         if (!d || d.clientId !== client.client_id || expired(d.expiresAt)) throw new InvalidGrantError("Invalid or expired code");
         if (redirectUri && redirectUri !== d.redirectUri) throw new InvalidGrantError("redirect_uri doesn't match");
-        if (!(await isAdmin(d.email))) throw new InvalidGrantError("No longer a CMS admin");
-        return issueTokens(client.client_id, d.email, d.resource);
+        if (!(await isAdmin(d.email))) {
+            await deleteGrant(d.grantId);
+            throw new InvalidGrantError("No longer a CMS admin");
+        }
+        return issueTokens(client.client_id, d.email, d.resource, d.grantId);
     },
 
     /** Refresh tokens are single-use: each refresh replaces it with a new one. */
@@ -120,8 +125,12 @@ export const provider: OAuthServerProvider = {
         if (!d || d.type !== "refresh" || d.clientId !== client.client_id || expired(d.expiresAt)) {
             throw new InvalidGrantError("Invalid or expired refresh token");
         }
-        if (!(await isAdmin(d.email))) throw new InvalidGrantError("No longer a CMS admin");
-        return issueTokens(client.client_id, d.email, d.resource);
+        if (!(await isAdmin(d.email))) {
+            await deleteGrant(d.grantId);
+            throw new InvalidGrantError("No longer a CMS admin");
+        }
+        if (d.grantId) await extendGrant(d.grantId);
+        return issueTokens(client.client_id, d.email, d.resource, d.grantId);
     },
 
     async verifyAccessToken(token: string): Promise<AuthInfo> {
@@ -135,12 +144,14 @@ export const provider: OAuthServerProvider = {
             scopes: [],
             expiresAt: Math.floor(d.expiresAt.toMillis() / 1000),
             ...(d.resource ? { resource: new URL(d.resource) } : {}),
-            extra: { email: d.email }
+            extra: { email: d.email, grantId: d.grantId ?? null }
         };
     },
 
+    /** Revoking the refresh token disconnects the app, so its stored session goes too. */
     async revokeToken(_client: OAuthClientInformationFull, request: OAuthTokenRevocationRequest) {
-        await db().collection(COL.tokens).doc(hash(request.token)).delete();
+        const d = await takeOnce<TokenDoc>(COL.tokens, hash(request.token));
+        if (d?.type === "refresh") await deleteGrant(d.grantId);
     }
 };
 
@@ -186,10 +197,13 @@ export async function approve(req: Request, res: Response) {
         res.redirect(backTo(d, { error: "access_denied" }));
         return;
     }
-    let email: string | undefined;
+    let email: string | undefined, uid: string | undefined;
     try {
         const token = await getAuth().verifyIdToken(String(req.body?.idToken || ""), true);
-        if (token.email_verified) email = token.email?.toLowerCase();
+        if (token.email_verified) {
+            email = token.email?.toLowerCase();
+            uid = token.uid;
+        }
     } catch (e) {
         logger.warn("Bad ID token on approve", { error: String(e) });
     }
@@ -198,6 +212,19 @@ export async function approve(req: Request, res: Response) {
         res.status(403).send(`${email ?? "That account"} is not a CMS admin, so it can't connect ${d.clientName}. Ask an admin to add you.`);
         return;
     }
+    // The Firebase session the page handed over must be the same person's; it lets the
+    // server write as them (asUser.ts). Without one, the connection can only read.
+    let grantId: string | undefined;
+    const session = String(req.body?.refreshToken || "");
+    if (session) {
+        try {
+            const s = await exchangeFirebaseSession(session);
+            if (s.uid !== uid) throw new Error("session belongs to someone else");
+            grantId = await createGrant({ email, uid: uid!, clientId: d.clientId, firebaseRefreshToken: s.refreshToken });
+        } catch (e) {
+            logger.warn("Firebase session not stored", { email, error: String(e) });
+        }
+    }
     const code = secret();
     await db().collection(COL.codes).doc(hash(code)).set({
         clientId: d.clientId,
@@ -205,8 +232,9 @@ export async function approve(req: Request, res: Response) {
         codeChallenge: d.codeChallenge,
         email,
         expiresAt: later(TTL.code),
-        ...(d.resource ? { resource: d.resource } : {})
+        ...(d.resource ? { resource: d.resource } : {}),
+        ...(grantId ? { grantId } : {})
     });
-    logger.info("MCP sign-in approved", { email, client: d.clientName });
+    logger.info("MCP sign-in approved", { email, client: d.clientName, canWrite: !!grantId });
     res.redirect(backTo(d, { code }));
 }
