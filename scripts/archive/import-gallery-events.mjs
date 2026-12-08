@@ -11,7 +11,8 @@
 // Gallery: every album on www.stmaryofchicago.org/Gallery, with all its pages
 // of photos. Each photo is copied from the old site's Azure storage into
 // Firebase Storage at archive/gallery/<album>-<file>, which storage.rules makes
-// public, and the album is written to gallery/old-album-<id>.
+// public, and the album is written to gallery/old-album-<id>. Repeat shots
+// listed in DUPLICATES are left out.
 //
 // Events: only the calendar's "Event" entries (special events). The calendar
 // also holds about 2,300 dated copies of the weekly services (liturgies,
@@ -29,6 +30,13 @@ const TIME_ZONE = "America/Chicago";
 // The old calendar's service groups, from the checkboxes on /Calendar.
 const SERVICE_IDS = [16, 17, 18, 19, 20, 33, 21, 22, 23, 24, 25, 31, 32, 35, 36, 39, 26];
 const EVENT_SERVICE = 26; // "Event": one-off parish events
+// Repeat shots of the same moment on the old site, picked by eye; the clearest of each burst is kept.
+export const DUPLICATES = new Set([
+  "11-dsc_0075.jpg", "11-dsc_0197.jpg", "11-dsc_0199.jpg", "11-dsc_0204.jpg", "11-dsc_0211.jpg", "11-dsc_0213.jpg",
+  "11-dsc_0222.jpg", "11-dsc_0226.jpg", "11-dsc_0230.jpg", "11-dsc_0233.jpg", "11-dsc_0237.jpg", "11-dsc_0288.jpg",
+  "11-dsc_0308.jpg", "11-dsc_0319.jpg", "11-dsc_0345.jpg", "11-dsc_0354.jpg", "11-dsc_0398.jpg",
+  "16-dsc_0090.jpg", "16-dsc_0091.jpg", "16-dsc_0093.jpg", "16-dsc_0094.jpg", "19-dsc_0054.jpg",
+]);
 
 // A Chicago wall-clock time ("2019-10-05T09:00:00", no offset) as a Date.
 export function chicagoTime(wall) {
@@ -147,13 +155,19 @@ async function main() {
   for (const album of albums) {
     const photos = [];
     for (const url of album.photos) {
-      const path = `archive/gallery/${album.id}-${decodeURIComponent(url.split("/").pop())}`;
+      const name = `${album.id}-${decodeURIComponent(url.split("/").pop())}`;
+      if (DUPLICATES.has(name)) continue;
+      const path = `archive/gallery/${name}`;
       const file = bucket.file(path);
       if (!(await file.exists())[0]) {
         const bytes = await get(url, "bytes");
         await file.save(bytes, { contentType: "image/jpeg", metadata: { cacheControl: "public, max-age=31536000" } });
       }
-      photos.push({ src: `${base}${encodeURIComponent(path)}?alt=media` });
+      // Pages show the 1600px copy in archive/gallery-web/ when there is one (made with
+      // vips, EXIF stripped): App Hosting serves next/image unresized.
+      const web = `archive/gallery-web/${name}`;
+      const shown = (await bucket.file(web).exists())[0] ? web : path;
+      photos.push({ src: `${base}${encodeURIComponent(shown)}?alt=media` });
     }
     await db.doc(`gallery/old-album-${album.id}`).set({
       title: album.title,
