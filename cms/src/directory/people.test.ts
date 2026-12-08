@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { Household, Person } from "./types";
 import {
-    activeFamilies, addr, age, ageBand, ageRange, bdayMD, esc, famName, fmtPhone, gradeLabel, gradeNum, headOf,
+    activeFamilies, addr, age, ageBand, ageRange, bdayMD, esc, familySummary, famName, fmtPhone, gradeLabel, gradeNum, headOf,
     isKid, isoDay, live, norm, parishMatch, phoneDigits, relLabel
 } from "./people";
 
@@ -56,6 +56,17 @@ describe("names and families", () => {
             { id: "p3", first: "Cara", last: "Sample", relation: "daughter", byMarriage: true }
         ]
     };
+
+    test("the grid summary lists current members head first, with a contact", () => {
+        const withContact: Household = {
+            ...fam,
+            people: [...(fam.people ?? []), { id: "p4", first: "Dee", last: "Sample", relation: "son", phone: "6305550100", email: "dee@example.com" }]
+        };
+        expect(familySummary(withContact)).toEqual({
+            members: "Ben, Cara, Dee (3)", phone: "(630) 555-0100", email: "dee@example.com"
+        });
+        expect(familySummary({ people: [] })).toEqual({ members: "No one listed", phone: "", email: "" });
+    });
 
     test("the head is the living head of household", () => {
         expect(headOf(fam).first).toBe("Ben");

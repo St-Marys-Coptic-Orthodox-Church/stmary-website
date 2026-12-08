@@ -168,6 +168,24 @@ export function fmtPhone(v: unknown): string {
     return d.length === 10 ? "(" + d.slice(0, 3) + ") " + d.slice(3, 6) + "-" + d.slice(6) : String(v || "").trim();
 }
 
+/**
+ * One line per family for the Families grid: current members' first names (head first),
+ * and the head's phone and email, or the first member who has one.
+ */
+export function familySummary(h: Pick<Household, "people">): { members: string; phone: string; email: string } {
+    const ps = h.people || [];
+    const current = ps.some(live) ? ps.filter(live) : ps;
+    const head = headOf(h);
+    const ordered = [...current].sort((a, b) => Number(b === head) - Number(a === head));
+    const names = ordered.map(p => p.first || p.last).filter(Boolean);
+    const contact = (key: "phone" | "email") => ([head, ...ordered].find(p => p[key]?.trim())?.[key] ?? "").trim();
+    return {
+        members: names.length ? `${names.join(", ")} (${names.length})` : "No one listed",
+        phone: fmtPhone(contact("phone")),
+        email: contact("email")
+    };
+}
+
 export const EMAIL_RE = /^[^\s@,;]+@[^\s@,;]+\.[a-z]{2,}$/i;
 
 /** Families shown in lists: not archived, with at least one living member. */
