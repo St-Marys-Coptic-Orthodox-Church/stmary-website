@@ -64,7 +64,6 @@ function useFamilyNames(hids: string[]) {
             return [hid, snap?.exists() ? String(snap.get("familyName") || "Family") : "Family not found"] as const;
         })).then(found => { if (live) setNames(n => ({ ...n, ...Object.fromEntries(found) })); });
         return () => { live = false; };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [key]);
     return names;
 }
