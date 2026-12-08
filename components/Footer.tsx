@@ -91,7 +91,7 @@ export default function Footer({ settings }: { settings: SiteSettings }) {
           />
         </div>
 
-        <div className="mt-12 border-t border-hairline pt-6 text-xs text-ink-3">
+        <div className="mt-12 border-t border-hairline pt-6 text-xs text-ink-2">
           <p>© {new Date().getFullYear()} St. Mary&apos;s Coptic Orthodox Church</p>
         </div>
       </div>
