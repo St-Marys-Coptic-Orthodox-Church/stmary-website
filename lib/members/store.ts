@@ -132,7 +132,18 @@ function logEvent(
  * cached link is dropped; if clergy linked them (say, after onboarding), the
  * cache is filled in.
  */
-export async function findLink(db: Firestore, uid: string): Promise<Link | null> {
+type Households = Awaited<ReturnType<typeof allHouseholds>>;
+
+/**
+ * The account's link, or null. Reads one family when the link is cached;
+ * otherwise looks through the directory, using `loadHouseholds` so a caller
+ * that needs the directory anyway (linkOnSignIn) reads it only once.
+ */
+export async function findLink(
+  db: Firestore,
+  uid: string,
+  loadHouseholds: () => Promise<Households> = () => allHouseholds(db),
+): Promise<Link | null> {
   const linkRef = db.collection(C.links).doc(uid);
   const link = await linkRef.get();
   if (link.exists) {
@@ -143,7 +154,7 @@ export async function findLink(db: Firestore, uid: string): Promise<Link | null>
     if (household && person) return { hid, personId: person.id, household, person };
     await linkRef.delete();
   }
-  for (const { id, data } of await allHouseholds(db)) {
+  for (const { id, data } of await loadHouseholds()) {
     const person = personForUid(data, uid);
     if (person) {
       // First time the website sees this link: clergy made it in the CMS
@@ -187,8 +198,12 @@ export type SignInResult = { status: "member" | "linked" | "onboarding" };
  * name is checked against the directory too (see suggestByName).
  */
 export async function linkOnSignIn(db: Firestore, actor: Actor, name = ""): Promise<SignInResult> {
-  if (await findLink(db, actor.uid)) return { status: "member" };
-  const households = await allHouseholds(db);
+  // A new member needs the whole directory twice (an existing link, then an
+  // email match); read it once.
+  let directory: Promise<Households> | undefined;
+  const loadHouseholds = () => (directory ??= allHouseholds(db));
+  if (await findLink(db, actor.uid, loadHouseholds)) return { status: "member" };
+  const households = await loadHouseholds();
   const matches = findEmailMatches(households, actor.email);
   if (matches.length !== 1) {
     if (name.trim()) await suggestByName(db, actor, name, "google", households);
