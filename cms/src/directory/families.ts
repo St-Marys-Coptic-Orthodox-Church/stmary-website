@@ -2,13 +2,14 @@ import { buildCollection, buildProperty } from "@firecms/core";
 import type { EntityCollection, EntityOnPreSaveProps, ViewMode } from "@firecms/core";
 import type { Role } from "../roles";
 import { DayField } from "./DayField";
-import { addressLine, DAY_PATTERN, emailOf, uid } from "./helpers";
+import { DAY_PATTERN, emailOf, uid } from "./helpers";
 import { famName, isoDay } from "./people";
 import { accountsView } from "./AccountsView";
 import { levelsView } from "./LevelsView";
 import { prepareFamilySave } from "./familySave";
 import { PersonField } from "./PersonField";
 import { FamilyField, FamilyPreview } from "./FamilyField";
+import { FamilyEditor } from "./FamilyEditor";
 import type { Household, Status, Task, Visit } from "./types";
 import { COLLECTIONS, RANKS, VISIT_TYPES } from "./types";
 
@@ -250,17 +251,11 @@ function familiesCollection(role: Role): EntityCollection {
         defaultSize: "xs",
         inlineEditing: false,
         hideIdFromCollection: true,
-        propertiesOrder: ["familyName", "address", "people", "archived", "unlisted",
+        // The Family tab is FamilyEditor (on `people`), which also edits the address and
+        // flags, so those fields are hidden from FireCMS's own form.
+        hideIdFromForm: true,
+        propertiesOrder: ["familyName", "street", "city", "people", "archived", "unlisted",
             "street", "city", "state", "zip", "lat", "lng", "geoPrecision", "createdAt", "updatedAt", "updatedBy"],
-        additionalFields: [
-            {
-                key: "address",
-                name: "Address",
-                width: 320,
-                dependencies: ["street", "city", "state", "zip"],
-                value: ({ entity }) => entity.values.unlisted ? "Address withheld" : addressLine(entity.values)
-            }
-        ],
         properties: {
             // Saved from the people on every write, for titles, cards and links.
             familyName: {
@@ -268,26 +263,30 @@ function familiesCollection(role: Role): EntityCollection {
                 description: "The head of household's last name. Set automatically.",
                 dataType: "string",
                 readOnly: true,
-                columnWidth: 200
+                columnWidth: 200,
+                // The editor's header already says whose family it is.
+                disabled: { hidden: true }
             },
-            street: { name: "Street", dataType: "string", hideFromCollection: true, validation: { max: 300 } },
-            city: { name: "City", dataType: "string", hideFromCollection: true, validation: { max: 100 } },
-            state: { name: "State", dataType: "string", hideFromCollection: true, validation: { max: 50 } },
-            zip: { name: "ZIP", dataType: "string", hideFromCollection: true, validation: { max: 20 } },
-            lat: { name: "Latitude", description: "Map pin. Leave blank if unknown.", dataType: "number", hideFromCollection: true },
-            lng: { name: "Longitude", dataType: "number", hideFromCollection: true },
+            street: { name: "Street", dataType: "string", validation: { max: 300 }, disabled: { hidden: true } },
+            city: { name: "City", dataType: "string", validation: { max: 100 }, disabled: { hidden: true } },
+            state: { name: "State", dataType: "string", hideFromCollection: true, validation: { max: 50 }, disabled: { hidden: true } },
+            zip: { name: "ZIP", dataType: "string", hideFromCollection: true, validation: { max: 20 }, disabled: { hidden: true } },
+            lat: { name: "Latitude", description: "Map pin. Leave blank if unknown.", dataType: "number", hideFromCollection: true, disabled: { hidden: true } },
+            lng: { name: "Longitude", dataType: "number", hideFromCollection: true, disabled: { hidden: true } },
             geoPrecision: {
                 name: "Pin precision",
                 description: "\"zip\" means the pin was placed at the ZIP code, not the street address.",
                 dataType: "string",
                 hideFromCollection: true,
-                validation: { max: 20 }
+                validation: { max: 20 },
+                disabled: { hidden: true }
             },
             people: {
                 name: "People",
                 dataType: "array",
                 // Too tall for a table row; the Families page shows the people.
                 hideFromCollection: true,
+                Field: FamilyEditor,
                 validation: { max: 60 },
                 of: {
                     dataType: "map",
@@ -295,8 +294,8 @@ function familiesCollection(role: Role): EntityCollection {
                     properties: personProperties
                 }
             },
-            archived: { name: "Archived", description: "Hidden from lists, kept for the record.", dataType: "boolean", columnWidth: 140 },
-            unlisted: { name: "Unlisted", description: "Leave the street address out of printed and exported lists.", dataType: "boolean", columnWidth: 140 },
+            archived: { name: "Archived", description: "Hidden from lists, kept for the record.", dataType: "boolean", columnWidth: 140, disabled: { hidden: true } },
+            unlisted: { name: "Unlisted", description: "Leave the street address out of printed and exported lists.", dataType: "boolean", columnWidth: 140, disabled: { hidden: true } },
             createdAt: { name: "Created", dataType: "date", autoValue: "on_create", readOnly: true, hideFromCollection: true },
             updatedAt: { name: "Updated", dataType: "date", autoValue: "on_update", readOnly: true, hideFromCollection: true },
             updatedBy: { name: "Updated by", dataType: "string", readOnly: true, hideFromCollection: true }
