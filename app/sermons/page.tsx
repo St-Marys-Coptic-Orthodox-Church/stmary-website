@@ -42,12 +42,12 @@ export default async function SermonsPage({
               </div>
               <div className="flex gap-4 text-sm font-medium">
                 {s.videoUrl && (
-                  <a href={s.videoUrl} target="_blank" rel="noopener noreferrer" className="text-accent hover:text-accent-hover">
+                  <a href={s.videoUrl} target="_blank" rel="noopener noreferrer" className="tap text-accent hover:text-accent-hover">
                     Watch
                   </a>
                 )}
                 {s.audioUrl && (
-                  <a href={s.audioUrl} target="_blank" rel="noopener noreferrer" className="text-accent hover:text-accent-hover">
+                  <a href={s.audioUrl} target="_blank" rel="noopener noreferrer" className="tap text-accent hover:text-accent-hover">
                     Listen
                   </a>
                 )}

@@ -43,7 +43,7 @@ export function Pager({ base, lang, page, pages }: { base: string; lang: string;
   return (
     <nav className="mt-12 flex items-center justify-between border-t border-hairline pt-6 text-sm" aria-label="Pages">
       {page > 1 ? (
-        <Link href={href(base, lang, page - 1)} className="font-medium text-accent hover:text-accent-hover">
+        <Link href={href(base, lang, page - 1)} className="tap font-medium text-accent hover:text-accent-hover">
           Newer
         </Link>
       ) : (
@@ -53,7 +53,7 @@ export function Pager({ base, lang, page, pages }: { base: string; lang: string;
         Page {page} of {pages}
       </span>
       {page < pages ? (
-        <Link href={href(base, lang, page + 1)} className="font-medium text-accent hover:text-accent-hover">
+        <Link href={href(base, lang, page + 1)} className="tap font-medium text-accent hover:text-accent-hover">
           Older
         </Link>
       ) : (

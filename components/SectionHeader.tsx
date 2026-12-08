@@ -16,7 +16,7 @@ export default function SectionHeader({
         {subtitle && <p className="mt-1 text-[0.9375rem] text-ink-2">{subtitle}</p>}
       </div>
       {link && (
-        <Link href={link.href} className="shrink-0 text-sm font-medium text-accent transition-colors hover:text-accent-hover">
+        <Link href={link.href} className="tap shrink-0 text-sm font-medium text-accent transition-colors hover:text-accent-hover">
           {link.label}
         </Link>
       )}
