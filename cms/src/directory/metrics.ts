@@ -12,6 +12,7 @@
  */
 import type { Day, Household, Person, PersonLevel, Tier, Visit } from "./types";
 import { TIERS } from "./types";
+import { headOf, isoDay, live } from "./people";
 
 export const NOT_REVIEWED_DAYS = 182;
 export const CALL_LIST_DAYS = 60;
@@ -37,38 +38,23 @@ export type PersonRow = {
 
 export type VisitRow = { household: Household; visit: Visit };
 
-const pad = (n: number) => String(n).padStart(2, "0");
-
-const dayOf = (d: Date): Day => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-
-/** Today's date where the browser is (not UTC), as YYYY-MM-DD. */
-export function todayDay(now: Date = new Date()): Day {
-    return dayOf(now);
-}
-
 /** `day` plus `n` days (negative to go back). Noon avoids daylight-saving edges. */
 export function addDays(day: Day, n: number): Day {
     const d = new Date(`${day}T12:00:00`);
     d.setDate(d.getDate() + n);
-    return dayOf(d);
+    return isoDay(d);
 }
-
-/**
- * A person counts as a current member unless they have reposed or moved away,
- * as in the old directory app. Used for counts, lists and birthdays.
- */
-export const isLiving = (p: Person) => p.status !== "reposed" && p.status !== "moved";
 
 export const activeFamilies = (families: Family[]) => families.filter(f => !f.household.archived);
 
-const hasLiving = (h: Household) => (h.people ?? []).some(isLiving);
+const hasLiving = (h: Household) => (h.people ?? []).some(live);
 
 /** Living people in active families, each with their engagement level. */
 export function livingPeople(families: Family[]): PersonRow[] {
     const rows: PersonRow[] = [];
     for (const f of activeFamilies(families)) {
         for (const person of f.household.people ?? []) {
-            if (isLiving(person)) rows.push({ person, household: f.household, level: f.levels[person.id] });
+            if (live(person)) rows.push({ person, household: f.household, level: f.levels[person.id] });
         }
     }
     return rows;
@@ -161,7 +147,7 @@ export function recentVisits(families: Family[], size = RECENT_VISITS_SIZE): Vis
  * `bmonth` + `bday` when only the birthday is known. `bmonth` is 0-based
  * (0 = January), as the old app saved it.
  */
-export function birthdayOf(p: Person): { m: number; d: number; y: number | null } | null {
+export function birthisoDay(p: Person): { m: number; d: number; y: number | null } | null {
     if (p.dob) {
         const d = new Date(`${p.dob}T12:00:00`);
         if (isNaN(d.getTime())) return null;
@@ -192,13 +178,13 @@ export function upcomingBirthdays(families: Family[], today: Day, days = BIRTHDA
     const base = new Date(ty, tm - 1, td);
     const out: BirthdayRow[] = [];
     for (const row of livingPeople(families)) {
-        const b = birthdayOf(row.person);
+        const b = birthisoDay(row.person);
         if (!b) continue;
         let next = new Date(base.getFullYear(), b.m, b.d);
         if (next < base) next = new Date(base.getFullYear() + 1, b.m, b.d);
         const inDays = Math.round((next.getTime() - base.getTime()) / 86400000);
         if (inDays <= days) {
-            out.push({ ...row, date: dayOf(next), turning: b.y === null ? null : next.getFullYear() - b.y, inDays });
+            out.push({ ...row, date: isoDay(next), turning: b.y === null ? null : next.getFullYear() - b.y, inDays });
         }
     }
     return out.sort((a, b) => a.inDays - b.inDays);
@@ -208,15 +194,6 @@ export function upcomingBirthdays(families: Family[], today: Day, days = BIRTHDA
 export function fullName(p: Person): string {
     return [p.first, p.nickname ? `(${p.nickname})` : "", p.last].filter(Boolean).join(" ") || "Unnamed";
 }
-
-/** The head of the family (or first living member), used to name the family. */
-export function headOf(h: Household): Person | undefined {
-    const people = h.people ?? [];
-    return people.find(p => p.relation === "head" && isLiving(p)) ?? people.find(isLiving) ?? people[0];
-}
-
-/** The family's last name, e.g. "Mikhail". */
-export const familyName = (h: Household) => headOf(h)?.last || "Family";
 
 /** "Mikhail, George (12 Oak St)", for choosing a family from a list. */
 export function familyLabel(h: Household): string {

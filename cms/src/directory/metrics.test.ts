@@ -5,7 +5,6 @@ import {
     addDays,
     callList,
     familyCount,
-    familyName,
     isOverdue,
     lastVisit,
     livingPeople,
@@ -13,11 +12,11 @@ import {
     openFollowUps,
     recentVisits,
     tierCounts,
-    todayDay,
     unvisited,
     upcomingBirthdays,
     type Family
 } from "./metrics";
+import { famName, isoDay } from "./people";
 
 const TODAY = "2026-12-06";
 
@@ -41,7 +40,7 @@ describe("dates", () => {
     });
 
     it("uses the local date, not UTC", () => {
-        expect(todayDay(new Date(2026, 11, 6, 23, 30))).toBe("2026-12-06");
+        expect(isoDay(new Date(2026, 11, 6, 23, 30))).toBe("2026-12-06");
     });
 });
 
@@ -66,8 +65,8 @@ describe("living people and families", () => {
     });
 
     it("names a family after its head", () => {
-        expect(familyName({ id: "x", people: [person("k", { last: "Kid" }), person("h", { last: "Head", relation: "head" })] })).toBe("Head");
-        expect(familyName({ id: "x" })).toBe("Family");
+        expect(famName({ people: [person("k", { last: "Kid" }), person("h", { last: "Head", relation: "head" })] })).toBe("Head");
+        expect(famName({})).toBe("Family");
     });
 });
 

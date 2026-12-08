@@ -60,7 +60,7 @@ describe("names and families", () => {
     test("the head is the living head of household", () => {
         expect(headOf(fam).first).toBe("Ben");
         expect(famName(fam)).toBe("Sample");
-        expect(famName({ id: "x" })).toBe("Family");
+        expect(famName({})).toBe("Family");
     });
 
     test("in-law labels", () => {

@@ -120,7 +120,7 @@ function Import({ households, clergy }: { households: Household[]; clergy: boole
             <div className="overflow-x-auto max-h-96 overflow-y-auto"><table className="w-full text-sm">
                 <thead><tr className="text-left"><th className="p-1">Family</th><th className="p-1">Address</th><th className="p-1">People</th><th className="p-1">Already in the directory?</th></tr></thead>
                 <tbody>{fams.map((f, i) => <tr key={i} className="border-t border-surface-200 dark:border-surface-700 align-top">
-                    <td className="p-1">{famName({ id: "", people: f.people })}{f.unlisted ? " (unlisted)" : ""}</td>
+                    <td className="p-1">{famName({ people: f.people })}{f.unlisted ? " (unlisted)" : ""}</td>
                     <td className="p-1">{addr(f) || <Note>No address</Note>}{f.lat == null ? <Note className="block">Not on the map</Note> : null}</td>
                     <td className="p-1">{f.people.map(p => fullName(p).trim()).join(", ")}</td>
                     <td className="p-1">{matches[i] ? <span className="text-amber-700 dark:text-amber-400">Possible match: the {famName(matches[i]!)} family</span> : ""}</td>
