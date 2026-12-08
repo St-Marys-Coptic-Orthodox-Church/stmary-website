@@ -152,8 +152,13 @@ const personProperties = {
  * Before a family is saved: give new people an id, and record status changes
  * in each person's status history, as the old app's person form did.
  */
-function onFamilyPreSave({ values, previousValues, context }: EntityOnPreSaveProps<HouseholdDoc>) {
-    const saved = prepareFamilySave(values.people, previousValues?.people, today(), uid);
+async function onFamilyPreSave({ values, previousValues, context, path, entityId }: EntityOnPreSaveProps<HouseholdDoc>) {
+    // The family as it is now, in case a member changed it on the website
+    // (linked, edited themselves, added a child) while this form was open.
+    const stored = entityId
+        ? (await context.dataSource.fetchEntity<HouseholdDoc>({ path, entityId }))?.values?.people
+        : undefined;
+    const saved = prepareFamilySave(values.people, previousValues?.people, today(), uid, stored);
     return { ...values, ...saved, updatedBy: emailOf(context.authController.user) || null };
 }
 
