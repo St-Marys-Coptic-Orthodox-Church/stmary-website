@@ -89,6 +89,31 @@ body {
     box-shadow: 0 0 0 1px var(--color-primary);
 }
 
+/* Mobile FireCMS side-drawer tabs: wrap into a clean multi-row grid instead of horizontal clipping */
+@media (max-width: 640px) {
+    [role="dialog"] div:has(> div > div > [role="tablist"]) {
+        height: auto !important;
+        padding-top: 8px !important;
+        padding-bottom: 8px !important;
+        align-items: flex-start !important;
+        flex-wrap: wrap !important;
+    }
+    [role="dialog"] [role="tablist"] {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        height: auto !important;
+        gap: 4px !important;
+        width: 100% !important;
+        justify-content: flex-start !important;
+    }
+    [role="dialog"] [role="tablist"] [role="tab"] {
+        flex: 1 1 auto;
+        min-height: 32px;
+        font-size: 12px;
+        padding: 4px 8px;
+    }
+}
+
 .cms-tabular {
     font-variant-numeric: tabular-nums;
 }

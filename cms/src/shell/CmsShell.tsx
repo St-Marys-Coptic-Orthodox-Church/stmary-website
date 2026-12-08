@@ -435,10 +435,10 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
                 </main>
             </div>
 
-            {/* Mobile Bottom Tab Bar */}
+            {/* Mobile Bottom Tab Bar (z-10 so FireCMS SideDialogs at z-20 sit cleanly above it) */}
             <nav
                 aria-label="Primary navigation"
-                className="lg:hidden fixed bottom-0 inset-x-0 z-30 h-16 pb-[env(safe-area-inset-bottom)] bg-surface-accent-100/95 dark:bg-surface-950/95 backdrop-blur border-t border-black/[0.08] dark:border-white/[0.08] grid grid-cols-5 px-2"
+                className="lg:hidden fixed bottom-0 inset-x-0 z-10 h-16 pb-[env(safe-area-inset-bottom)] bg-surface-accent-100/95 dark:bg-surface-950/95 backdrop-blur border-t border-black/[0.08] dark:border-white/[0.08] grid grid-cols-5 px-2"
             >
                 {mobileTabs.map(t => {
                     const active = isActive(t.url);
