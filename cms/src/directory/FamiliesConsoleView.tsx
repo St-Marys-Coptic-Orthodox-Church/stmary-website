@@ -15,7 +15,6 @@ import {
     LayoutGrid,
     List,
     Phone,
-    Plus,
     Route,
     SquareArrowOutUpRight,
     Users,
@@ -237,13 +236,6 @@ export function FamiliesConsoleView({ clergy }: { clergy: boolean }) {
                             >
                                 <LayoutGrid size={14} strokeWidth={1.6}/>
                             </button>
-                            <button
-                                type="button"
-                                onClick={() => openInFireCMS()}
-                                className="h-7 px-2.5 rounded-md bg-primary hover:bg-primary-light text-white text-xs font-medium inline-flex items-center gap-1"
-                            >
-                                <Plus size={13} strokeWidth={1.75}/> New
-                            </button>
                         </div>
                     </div>
 
@@ -342,8 +334,8 @@ export function FamiliesConsoleView({ clergy }: { clergy: boolean }) {
                 </div>
             </div>
 
-            {/* Detail / Editor Column */}
-            <div className={`${mobileDetailOpen ? "flex fixed inset-0 z-40 lg:static" : "hidden lg:flex"} flex-1 min-w-0 flex-col h-full bg-surface-50 dark:bg-surface-900 overflow-hidden relative`}>
+            {/* Detail / Editor Column — fixed full-screen overlay on mobile when open */}
+            <div className={`${mobileDetailOpen ? "flex fixed inset-0 z-40 lg:static lg:relative" : "hidden lg:flex lg:relative"} flex-1 min-w-0 flex-col h-full bg-surface-50 dark:bg-surface-900 overflow-hidden`}>
                 {selected ? (
                     <>
                         {/* Detail Header */}
