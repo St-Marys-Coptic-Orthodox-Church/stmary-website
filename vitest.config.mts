@@ -6,7 +6,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   resolve: { alias: { "@": fileURLToPath(new URL("./", import.meta.url)) } },
   test: {
-    include: ["tests/members/**/*.test.ts"],
+    include: ["tests/**/*.test.ts"],
     environment: "node",
     // The emulator tests share one database, so files run one at a time.
     fileParallelism: false,

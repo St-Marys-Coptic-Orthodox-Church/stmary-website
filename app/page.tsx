@@ -6,7 +6,8 @@ import { getArticles, getGalleryAlbums, getServices, getUpcomingEvents, type Ser
 import { eventParts, formatDate, textDirection } from "@/lib/format";
 import { getSiteSettings, type SiteSettings } from "@/lib/settings";
 import { getSiteText, type SiteText } from "@/lib/theme";
-import { getArchangelVideos, getStMaryVideos, type YTVideo } from "@/lib/youtube";
+import LiveStreamPlayer from "@/components/LiveStreamPlayer";
+import { getArchangelVideos, getStMaryVideos, privacyEmbedUrl, type YTVideo } from "@/lib/youtube";
 
 // The homepage also lists recent YouTube sermons, which the CMS doesn't know
 // about, so it refreshes hourly.
@@ -100,7 +101,7 @@ function LiveStreaming({ settings }: { settings: SiteSettings }) {
         {streams.map((s) => (
           <div key={s.name}>
             <div className="aspect-video overflow-hidden rounded-xl border border-hairline bg-ink">
-              <iframe src={s.url!} className="h-full w-full" allowFullScreen title={`${s.name} live stream`} loading="lazy" />
+              <LiveStreamPlayer url={privacyEmbedUrl(s.url!)} title={`${s.name} live stream`} />
             </div>
             <p className="mt-3 text-[0.9375rem] text-ink">{s.name}</p>
             <p className="text-sm text-ink-2">{s.place}</p>
