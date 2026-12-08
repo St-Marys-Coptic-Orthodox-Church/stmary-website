@@ -1,7 +1,7 @@
 import { collection, getFirestore, onSnapshot, type Unsubscribe } from "firebase/firestore";
 import type { FirestoreTextSearchControllerBuilder } from "@firecms/firebase";
 import { COLLECTIONS, type Household } from "./types";
-import { familyName } from "./helpers";
+import { famName } from "./people";
 
 /**
  * Search for the Families list: finds a family by the name of anyone in it
@@ -18,7 +18,7 @@ export function normalize(s: string): string {
 
 /** Everything a family can be found by, as normalized words. */
 export function searchTextOf(h: Partial<Household>): string {
-    const parts: string[] = [familyName({ people: h.people })];
+    const parts: string[] = [famName({ people: h.people })];
     for (const p of h.people || []) {
         parts.push(p.first || "", p.last || "", p.nickname || "", p.copticName || "");
     }
@@ -48,7 +48,7 @@ export const familySearchControllerBuilder: FirestoreTextSearchControllerBuilder
                 stop = onSnapshot(collection(getFirestore(firebaseApp), COLLECTIONS.households), snap => {
                     index = snap.docs.map(d => {
                         const h = d.data() as Household;
-                        return { id: d.id, text: searchTextOf(h), family: normalize(familyName(h)) };
+                        return { id: d.id, text: searchTextOf(h), family: normalize(famName(h)) };
                     });
                     resolve(true);
                 }, e => { stop = undefined; reject(e); });

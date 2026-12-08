@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useFireCMSContext } from "@firecms/core";
 import type { FieldProps, PropertyPreviewProps } from "@firecms/core";
-import { familyName, headOf } from "./helpers";
+import { famName, headOf } from "./people";
 import type { Household } from "./types";
 import { COLLECTIONS } from "./types";
 
@@ -9,7 +9,7 @@ import { COLLECTIONS } from "./types";
 // the old app did and the rules require. These show it by the family's name.
 
 const label = (h: Partial<Household>) =>
-    `${familyName(h)}, ${headOf(h).first ?? ""} (${h.street || "no address"})`;
+    `${famName(h)}, ${headOf(h).first ?? ""} (${h.street || "no address"})`;
 
 /** Picks a family (not archived) and stores its id. */
 export function FamilyField({ value, setValue, property, disabled }: FieldProps<string>) {
@@ -60,7 +60,7 @@ export function FamilyPreview({ value }: PropertyPreviewProps<string>) {
         if (!value) return;
         let live = true;
         dataSource.fetchEntity({ path: COLLECTIONS.households, entityId: value })
-            .then(e => { if (live) setName(e?.values ? `${familyName(e.values as Household)} family` : "Family not found"); })
+            .then(e => { if (live) setName(e?.values ? `${famName(e.values as Household)} family` : "Family not found"); })
             .catch(() => { if (live) setName("Family not found"); });
         return () => { live = false; };
     }, [dataSource, value]);

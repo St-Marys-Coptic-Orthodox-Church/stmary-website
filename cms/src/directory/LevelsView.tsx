@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useFireCMSContext } from "@firecms/core";
 import type { EntityCustomView, EntityCustomViewParams } from "@firecms/core";
-import { fullName, today } from "./helpers";
+import { fullName } from "./helpers";
+import { isoDay } from "./people";
 import type { PastoralLevels, Person, PersonLevel, Tier } from "./types";
 import { COLLECTIONS, TIERS } from "./types";
 import { tap } from "./tools/ui";
@@ -35,7 +36,7 @@ function LevelsPanel({ entity }: EntityCustomViewParams) {
         if (!path || !levels) return;
         const current = levels[personId];
         if ((current?.tier ?? "") === tier) return;
-        const date = today();
+        const date = isoDay();
         const next: PersonLevel = {
             tier,
             tierDate: date,

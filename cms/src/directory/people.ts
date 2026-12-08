@@ -132,19 +132,19 @@ export function parishMatch(p: Person, v: string): boolean {
     return v === "unset" ? !p.parish : (p.parish === v || (p.parish === "both" && v !== "both"));
 }
 
-export function headOf(h: Household): Person {
+export function headOf(h: Pick<Household, "people">): Person {
     const ps = h.people || [];
     return ps.find(p => p.relation === "head" && live(p)) || ps.find(live) || ps[0] || { id: "", first: "", last: "Family" };
 }
 
-export const famName = (h: Household) => headOf(h).last || "Family";
+export const famName = (h: Pick<Household, "people">) => headOf(h).last || "Family";
 
 /**
  * The family name saved on each household (households.familyName), so titles,
  * cards and links can show it. Same rule as famName; the website's member
  * server (lib/members/logic.ts familyNameOf) uses the same rule too.
  */
-export const familyNameOf = (people: Person[] | undefined) => famName({ id: "", people: people || [] });
+export const familyNameOf = (people: Person[] | undefined) => famName({ people: people || [] });
 
 export const famLabel = (h: Household) => {
     const hd = headOf(h);

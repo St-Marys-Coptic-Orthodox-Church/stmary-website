@@ -2,7 +2,8 @@ import { buildCollection, buildProperty } from "@firecms/core";
 import type { EntityCollection, EntityOnPreSaveProps, ViewMode } from "@firecms/core";
 import type { Role } from "../roles";
 import { DayField } from "./DayField";
-import { addressLine, DAY_PATTERN, emailOf, familyName, today, uid } from "./helpers";
+import { addressLine, DAY_PATTERN, emailOf, uid } from "./helpers";
+import { famName, isoDay } from "./people";
 import { accountsView } from "./AccountsView";
 import { levelsView } from "./LevelsView";
 import { prepareFamilySave } from "./familySave";
@@ -158,7 +159,7 @@ async function onFamilyPreSave({ values, previousValues, context, path, entityId
     const stored = entityId
         ? (await context.dataSource.fetchEntity<HouseholdDoc>({ path, entityId }))?.values?.people
         : undefined;
-    const saved = prepareFamilySave(values.people, previousValues?.people, today(), uid, stored);
+    const saved = prepareFamilySave(values.people, previousValues?.people, isoDay(), uid, stored);
     return { ...values, ...saved, updatedBy: emailOf(context.authController.user) || null };
 }
 
@@ -191,7 +192,7 @@ const visitsCollection = () => buildCollection<VisitDoc>({
     properties: {
         date: {
             ...dayProperty("Date"),
-            defaultValue: today(),
+            defaultValue: isoDay(),
             validation: { required: true, matches: DAY_PATTERN, matchesMessage: "Use a full date" }
         },
         type: {
@@ -311,12 +312,12 @@ const tasksCollection = buildCollection<Omit<Task, "id">>({
             const me = emailOf(context.authController.user);
             const next = { ...values };
             if (status !== "existing") {
-                next.createdAt = today();
+                next.createdAt = isoDay();
                 next.by = me;
             }
             const wasDone = status === "existing" && Boolean(previousValues?.done);
             if (next.done && !wasDone) {
-                next.doneAt = today();
+                next.doneAt = isoDay();
                 next.doneBy = me;
             } else if (!next.done && wasDone) {
                 next.doneAt = "";

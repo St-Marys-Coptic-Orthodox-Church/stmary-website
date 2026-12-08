@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { Household } from "./types";
 import { normalize, searchFamilies, searchTextOf } from "./familySearch";
-import { familyName } from "./helpers";
+import { famName } from "./people";
 
 const fam = (id: string, people: Household["people"]): Household => ({ id, people });
 const families = [
@@ -10,7 +10,7 @@ const families = [
     fam("h3", [{ id: "d", first: "Peter", last: "Mina", relation: "head", copticName: "Bishoy" }]),
     fam("h4", [{ id: "e", first: "Chloé", last: "D'Angelo", relation: "head" }])
 ];
-const index = families.map(h => ({ id: h.id, text: searchTextOf(h), family: normalize(familyName(h)) }));
+const index = families.map(h => ({ id: h.id, text: searchTextOf(h), family: normalize(famName(h)) }));
 
 describe("family search", () => {
     test("finds a family by anyone's first name", () => {
