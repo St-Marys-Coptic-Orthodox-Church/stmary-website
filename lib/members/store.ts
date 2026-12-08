@@ -65,6 +65,9 @@ export const C = {
   changes: "memberChanges",
 } as const;
 
+/** Firestore's error code when a document that must be new already exists. */
+const ALREADY_EXISTS = 6;
+
 /** How long an invite link works: one day, so a forwarded link goes stale fast. */
 export const INVITE_HOURS = 24;
 
@@ -151,9 +154,11 @@ export async function findLink(db: Firestore, uid: string): Promise<Link | null>
       // family by hand). Note it for clergy like the website's own links, so it
       // shows in Recent links and can be undone there, and, as with every
       // other link, the first member to link becomes the family's owner.
+      // `create` fails if another request recorded this link a moment ago,
+      // so two requests arriving together leave one notice, not two.
       const at = Timestamp.now();
       const batch = db.batch();
-      batch.set(linkRef, { hid: id, personId: person.id, at });
+      batch.create(linkRef, { hid: id, personId: person.id, at });
       const owner = ownerIfNone(data, uid);
       if (owner.ownerUid) {
         batch.update(db.collection(C.households).doc(id), owner);
@@ -170,7 +175,12 @@ export async function findLink(db: Firestore, uid: string): Promise<Link | null>
         at,
         undone: false,
       });
-      await batch.commit();
+      try {
+        await batch.commit();
+      } catch (error) {
+        if ((error as { code?: number }).code !== ALREADY_EXISTS) throw error;
+        return findLink(db, uid); // the other request recorded it
+      }
       return { hid: id, personId: person.id, household: data, person };
     }
   }

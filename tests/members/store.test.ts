@@ -160,6 +160,16 @@ describe.skipIf(!running)("member store on the emulators", () => {
       expect((await household()).people[0].uid).toBeUndefined();
     });
 
+    test("two requests noticing a CMS-made link at once leave one notice", async () => {
+      const h = sampleHousehold();
+      const people = h.people.map((p, i) => (i === 0 ? { ...p, uid: father.uid } : p));
+      await db.collection(C.households).doc("hs1").set({ ...h, people });
+      const [a, b] = await Promise.all([findLink(db, father.uid), findLink(db, father.uid)]);
+      expect(a?.personId).toBe("f1");
+      expect(b?.personId).toBe("f1");
+      expect(await count(C.events)).toBe(1);
+    });
+
     test("a CMS-made link leaves an existing owner alone", async () => {
       const h = sampleHousehold();
       const people = h.people.map((p, i) => (i === 0 ? { ...p, uid: "uid-owner" } : i === 1 ? { ...p, uid: mother.uid } : p));
