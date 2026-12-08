@@ -9,70 +9,84 @@
 @source "../node_modules/@firecms/**/*.{js,ts,jsx,tsx}";
 
 @theme {
-    /* Typography */
-    --font-sans: 'Instrument Sans', system-ui, -apple-system, sans-serif;
-    --font-headers: 'Newsreader', Georgia, serif;
+    /* Typography — IBM Plex Sans + IBM Plex Mono (operational console) */
+    --font-sans: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+    --font-headers: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
     --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
 
-    /* St. Mary crimson accent & warm gold secondary */
+    /* St. Mary crimson accent */
     --color-primary: #8a1c1c;
-    --color-primary-light: #b32d2d;
-    --color-primary-dark: #6e1515;
-    --color-secondary: #a67f2e;
-    --color-secondary-light: #c59b43;
-    --color-secondary-dark: #856422;
+    --color-primary-light: #a62b2b;
+    --color-primary-dark: #731616;
+    --color-secondary: #4b5565;
+    --color-secondary-light: #6b7487;
+    --color-secondary-dark: #334155;
 
-    --color-primary-bg: rgba(138, 28, 28, 0.10);
-    --color-secondary-bg: rgba(166, 127, 46, 0.12);
+    --color-primary-bg: rgba(138, 28, 28, 0.09);
+    --color-secondary-bg: rgba(75, 85, 101, 0.10);
 
-    /* Text roles from warm neutral ramp */
-    --color-text-primary: #1f1b16;
-    --color-text-secondary: #5e554a;
-    --color-text-disabled: #7b7266;
-    --color-text-primary-dark: #efe9de;
-    --color-text-secondary-dark: #aaa398;
-    --color-text-disabled-dark: #8a847a;
+    /* Text roles from cool ink/slate neutral ramp */
+    --color-text-primary: #111827;
+    --color-text-secondary: #4b5565;
+    --color-text-disabled: #6b7487;
+    --color-text-primary-dark: #eef0f5;
+    --color-text-secondary-dark: #a3a9b8;
+    --color-text-disabled-dark: #7a8296;
 
-    /* Warm parchment (light) and dark walnut (dark) neutral ramp */
-    --color-surface-50: #f7f4ee;
-    --color-surface-100: #efe9df;
-    --color-surface-200: #e3dcd0;
-    --color-surface-300: #cfc6b8;
-    --color-surface-400: #a39a8c;
-    --color-surface-500: #7b7266;
-    --color-surface-600: #5e554a;
-    --color-surface-700: #2b2825;
-    --color-surface-800: #1c1a18;
-    --color-surface-900: #161513;
-    --color-surface-950: #12110f;
+    /* Cool slate (light) and deep ink (dark) neutral ramp */
+    --color-surface-50: #f4f6fa;
+    --color-surface-100: #eef1f6;
+    --color-surface-200: #e2e7f0;
+    --color-surface-300: #cbd3e1;
+    --color-surface-400: #9aa3b5;
+    --color-surface-500: #6b7487;
+    --color-surface-600: #4b5565;
+    --color-surface-700: #1f2433;
+    --color-surface-800: #11141c;
+    --color-surface-900: #0b0d14;
+    --color-surface-950: #07080d;
 
-    /* Subtle warm surface accents */
-    --color-surface-accent-50: #fdfbf7;
-    --color-surface-accent-100: #f2eee6;
-    --color-surface-accent-200: #e5dfd4;
-    --color-surface-accent-300: #d1c9bc;
-    --color-surface-accent-400: #9e9689;
-    --color-surface-accent-500: #756d62;
-    --color-surface-accent-600: #524b42;
-    --color-surface-accent-700: #33302c;
-    --color-surface-accent-800: #262421;
-    --color-surface-accent-900: #1a1816;
-    --color-surface-accent-950: #12110f;
+    /* Raised & selected surface accents */
+    --color-surface-accent-50: #ffffff;
+    --color-surface-accent-100: #e9edf4;
+    --color-surface-accent-200: #e4e9f2;
+    --color-surface-accent-300: #cdd5e3;
+    --color-surface-accent-400: #8e98ab;
+    --color-surface-accent-500: #667085;
+    --color-surface-accent-600: #475467;
+    --color-surface-accent-700: #252b3b;
+    --color-surface-accent-800: #1c2130;
+    --color-surface-accent-900: #171b26;
+    --color-surface-accent-950: #07080d;
 }
 
 :root {
     --color-primary: #8a1c1c;
-    --color-secondary: #a67f2e;
+    --color-secondary: #4b5565;
     --cms-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 [data-theme="dark"] {
-    --color-primary: #9e2626;
-    --color-primary-bg: rgba(158, 38, 38, 0.18);
+    --color-primary: #a62b2b;
+    --color-primary-bg: rgba(166, 43, 43, 0.18);
 }
 
 body {
-    @apply w-full min-h-screen bg-surface-50 dark:bg-surface-900 text-text-primary dark:text-text-primary-dark font-sans antialiased;
+    @apply w-full min-h-screen bg-surface-50 dark:bg-surface-900 text-text-primary dark:text-text-primary-dark font-sans antialiased text-[13.5px];
+}
+
+/* Global FireCMS form field polish — crisp 6px controls & crimson focus */
+[data-testid^="form_field_"] input:not([type="checkbox"]):not([type="radio"]),
+[data-testid^="form_field_"] textarea,
+[data-testid^="form_field_"] select {
+    border-radius: 6px;
+}
+
+[data-testid^="form_field_"] input:focus,
+[data-testid^="form_field_"] textarea:focus,
+[data-testid^="form_field_"] select:focus {
+    outline: none;
+    box-shadow: 0 0 0 1px var(--color-primary);
 }
 
 .cms-tabular {
@@ -80,10 +94,10 @@ body {
 }
 
 @keyframes cms-sheet-up {
-    from { transform: translateY(20px); opacity: 0; }
+    from { transform: translateY(18px); opacity: 0; }
     to { transform: translateY(0); opacity: 1; }
 }
 
 .cms-sheet-up {
-    animation: cms-sheet-up 220ms var(--cms-ease);
+    animation: cms-sheet-up 200ms var(--cms-ease);
 }
