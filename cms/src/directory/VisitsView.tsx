@@ -30,16 +30,14 @@ import {
     address,
     type Family,
     familyLabel,
-    familyName,
     fullName,
-    isLiving,
     isOverdue,
     lastVisit,
     openFollowUps,
     recentVisits,
-    todayDay,
     unvisited
 } from "./metrics";
+import { famName, isoDay, live } from "./people";
 import { logVisit, markFollowUpDone, usePastoralData } from "./pastoralData";
 import { Empty, FamilyLink, formatDay, LoadState, Overdue, Page, PRIVACY_NOTE } from "./pastoralUi";
 import { StackLabel, stackOnSmall, TableBox, tap } from "./tools/ui";
@@ -56,7 +54,7 @@ function LogVisitDialog({ families, householdId, onClose, onSaved }: {
 }) {
     const authController = useAuthController();
     const snackbar = useSnackbarController();
-    const today = todayDay();
+    const today = isoDay();
     const [hid, setHid] = useState(householdId);
     const [personId, setPersonId] = useState(WHOLE_FAMILY);
     const [type, setType] = useState<VisitType>("Home visit");
@@ -71,7 +69,7 @@ function LogVisitDialog({ families, householdId, onClose, onSaved }: {
         .map(f => f.household)
         .sort((a, b) => familyLabel(a).localeCompare(familyLabel(b))), [families]);
     const household = choices.find(h => h.id === hid);
-    const people = (household?.people ?? []).filter(isLiving);
+    const people = (household?.people ?? []).filter(live);
 
     async function save() {
         const email = authController.user?.email;
@@ -90,7 +88,7 @@ function LogVisitDialog({ families, householdId, onClose, onSaved }: {
                 notes,
                 followUpDate: followUp ? followUpDate : undefined
             }, email);
-            snackbar.open({ type: "success", message: `Visit logged for the ${familyName(household)} family.` });
+            snackbar.open({ type: "success", message: `Visit logged for the ${famName(household)} family.` });
             onSaved();
         } catch (e) {
             console.error(e);
@@ -149,7 +147,7 @@ export function VisitsView() {
     const tab = (TABS.some(([k]) => k === params.get("tab")) ? params.get("tab") : "follow") as TabKey;
     const [logFor, setLogFor] = useState<string | null>(null);
     const [marking, setMarking] = useState<string | null>(null);
-    const today = todayDay();
+    const today = isoDay();
 
     const lists = useMemo(() => families && {
         followUps: openFollowUps(families),
@@ -188,7 +186,7 @@ export function VisitsView() {
             </Head>
             <TableBody>
                 {lists.followUps.map(({ household, visit }) => <TableRow key={`${household.id}/${visit.id}`}>
-                    <TableCell><FamilyLink household={household}>{familyName(household)}</FamilyLink></TableCell>
+                    <TableCell><FamilyLink household={household}>{famName(household)}</FamilyLink></TableCell>
                     <TableCell><StackLabel>Follow up by</StackLabel>{isOverdue(visit, today) && <Overdue/>}{formatDay(visit.followUpDate) || "No date"}</TableCell>
                     <TableCell className="whitespace-pre-wrap"><StackLabel>Notes</StackLabel>{visit.notes}</TableCell>
                     <TableCell align="right">
@@ -208,7 +206,7 @@ export function VisitsView() {
             </Head>
             <TableBody>
                 {lists.unvisited.map(f => <TableRow key={f.household.id}>
-                    <TableCell><FamilyLink household={f.household}>{familyName(f.household)}</FamilyLink></TableCell>
+                    <TableCell><FamilyLink household={f.household}>{famName(f.household)}</FamilyLink></TableCell>
                     <TableCell><StackLabel>Address</StackLabel>{address(f.household)}</TableCell>
                     <TableCell><StackLabel>Last visit</StackLabel>{lastVisit(f.visits) ? formatDay(lastVisit(f.visits)) : "Never logged"}</TableCell>
                     <TableCell align="right">
@@ -229,7 +227,7 @@ export function VisitsView() {
             <TableBody>
                 {lists.recent.map(({ household, visit }) => <TableRow key={`${household.id}/${visit.id}`}>
                     <TableCell>{formatDay(visit.date)}</TableCell>
-                    <TableCell><FamilyLink household={household}>{familyName(household)}</FamilyLink></TableCell>
+                    <TableCell><FamilyLink household={household}>{famName(household)}</FamilyLink></TableCell>
                     <TableCell><StackLabel>Type</StackLabel>{visit.type}</TableCell>
                     <TableCell className="whitespace-pre-wrap"><StackLabel>Notes</StackLabel>{visit.notes}</TableCell>
                     <TableCell className="max-lg:break-all"><StackLabel>Logged by</StackLabel>{visit.loggedBy}</TableCell>

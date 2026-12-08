@@ -6,7 +6,6 @@ import { TIERS, type Tier } from "./types";
 import {
     callList,
     familyCount,
-    familyName,
     fullName,
     isOverdue,
     lastVisit,
@@ -14,10 +13,10 @@ import {
     notReviewed,
     openFollowUps,
     tierCounts,
-    todayDay,
     unvisited,
     upcomingBirthdays
 } from "./metrics";
+import { famName, isoDay } from "./people";
 import { usePastoralData } from "./pastoralData";
 import {
     Empty,
@@ -63,7 +62,7 @@ function TierBars({ counts }: { counts: Record<Tier, number> }) {
 
 export function DashboardView() {
     const { families, loading, error, reload } = usePastoralData();
-    const today = todayDay();
+    const today = isoDay();
     const visitsUrl = useViewUrl(VISITS_PATH);
 
     const data = useMemo(() => {
@@ -119,7 +118,7 @@ export function DashboardView() {
                 <Panel title="Open follow-ups">
                     {data.followUps.length ? <RowList>
                         {data.followUps.slice(0, 8).map(({ household, visit }) => <Row key={`${household.id}/${visit.id}`}
-                            left={<FamilyLink household={household}>{familyName(household)} family</FamilyLink>}
+                            left={<FamilyLink household={household}>{famName(household)} family</FamilyLink>}
                             right={<>{isOverdue(visit, today) && <Overdue/>}{formatDay(visit.followUpDate) || "No date"}</>}/>)}
                     </RowList> : <Empty>No open follow-ups.</Empty>}
                     {data.followUps.length > 8 && <Link className="text-sm text-primary hover:underline" to={visitsUrl}>
@@ -134,7 +133,7 @@ export function DashboardView() {
                     </Typography>
                     {data.unvisited.length > 0 && <RowList>
                         {data.unvisited.slice(0, 6).map(f => <Row key={f.household.id}
-                            left={<FamilyLink household={f.household}>{familyName(f.household)} family</FamilyLink>}
+                            left={<FamilyLink household={f.household}>{famName(f.household)} family</FamilyLink>}
                             right={lastVisit(f.visits) ? formatDay(lastVisit(f.visits)) : "Never logged"}/>)}
                     </RowList>}
                 </Panel>
