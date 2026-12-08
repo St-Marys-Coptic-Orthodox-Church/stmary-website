@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
     useAuthController,
@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { COLLECTIONS } from "../directory/types";
 import { NavIcon, ParishMark } from "./navIcons";
+import { SearchModal } from "./SearchModal";
 
 const ICON_16 = { size: 16, strokeWidth: 1.5, "aria-hidden": true as const };
 
@@ -56,12 +57,9 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
 
     const [moreOpen, setMoreOpen] = useState(false);
     const [cmdkOpen, setCmdkOpen] = useState(false);
-    const [cmdkQuery, setCmdkQuery] = useState("");
-    const [cmdkIndex, setCmdkIndex] = useState(0);
     const [expanded, setExpanded] = useState<boolean>(() => {
         try { return localStorage.getItem("cms.sidebarExpanded") === "1"; } catch { return false; }
     });
-    const cmdkInputRef = useRef<HTMLInputElement>(null);
 
     const toggleSidebar = () => setExpanded(prev => {
         const next = !prev;
@@ -120,20 +118,6 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
         return picks;
     }, [dirEntries, navigation.homeUrl]);
 
-    const filteredCmdk = useMemo(() => {
-        const q = cmdkQuery.trim().toLowerCase();
-        if (!q) return entries;
-        return entries.filter(e =>
-            e.name.toLowerCase().includes(q) ||
-            (e.description || "").toLowerCase().includes(q) ||
-            (e.group || "").toLowerCase().includes(q)
-        );
-    }, [entries, cmdkQuery]);
-
-    useEffect(() => {
-        setCmdkIndex(0);
-    }, [cmdkQuery, cmdkOpen]);
-
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
             if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -147,13 +131,6 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
     }, []);
-
-    useEffect(() => {
-        if (cmdkOpen) {
-            setCmdkQuery("");
-            setTimeout(() => cmdkInputRef.current?.focus(), 16);
-        }
-    }, [cmdkOpen]);
 
     const go = (url: string) => {
         navigate(normalizeUrl(url));
@@ -393,11 +370,13 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
                         <button
                             type="button"
                             onClick={() => setCmdkOpen(true)}
-                            className="hidden sm:inline-flex items-center gap-2 h-8 px-2.5 rounded-md bg-surface-50 dark:bg-surface-900 border border-black/[0.09] dark:border-white/[0.09] hover:border-black/[0.16] dark:hover:border-white/[0.16] text-xs text-text-disabled dark:text-text-disabled-dark transition-colors"
+                            className="hidden sm:inline-flex items-center justify-between gap-4 h-8 min-w-[220px] px-2.5 rounded-md bg-surface-50 dark:bg-surface-900 border border-black/[0.11] dark:border-white/[0.12] hover:border-black/[0.22] dark:hover:border-white/[0.22] text-xs text-text-secondary dark:text-text-secondary-dark transition-colors"
                         >
-                            <Search size={14} strokeWidth={1.5}/>
-                            <span>Jump to…</span>
-                            <kbd className="font-mono text-[10px] px-1 py-0.5 rounded bg-surface-100 dark:bg-surface-accent-800">⌘K</kbd>
+                            <span className="inline-flex items-center gap-2 truncate">
+                                <Search size={14} strokeWidth={1.6} className="text-text-disabled dark:text-text-disabled-dark shrink-0"/>
+                                <span className="truncate">Search families, content…</span>
+                            </span>
+                            <kbd className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-surface-100 dark:bg-surface-accent-800 border border-black/[0.08] dark:border-white/[0.08] text-text-disabled dark:text-text-disabled-dark shrink-0">⌘K</kbd>
                         </button>
                         <button
                             type="button"
@@ -551,79 +530,8 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
                 </div>
             )}
 
-            {/* Global Cmd+K Command Palette */}
-            {cmdkOpen && (
-                <div
-                    className="fixed inset-0 z-50 bg-black/55 flex items-start justify-center pt-[12vh] px-4"
-                    onClick={() => setCmdkOpen(false)}
-                >
-                    <div
-                        className="cms-sheet-up w-full max-w-lg rounded-lg bg-surface-accent-50 dark:bg-surface-800 border border-black/[0.12] dark:border-white/[0.14] shadow-2xl overflow-hidden"
-                        onClick={e => e.stopPropagation()}
-                    >
-                        <div className="h-11 px-3.5 border-b border-black/[0.08] dark:border-white/[0.08] flex items-center gap-2.5">
-                            <span className="text-text-disabled dark:text-text-disabled-dark">
-                                <Search {...ICON_16}/>
-                            </span>
-                            <input
-                                ref={cmdkInputRef}
-                                value={cmdkQuery}
-                                onChange={e => setCmdkQuery(e.target.value)}
-                                onKeyDown={e => {
-                                    if (e.key === "ArrowDown") {
-                                        e.preventDefault();
-                                        setCmdkIndex(i => Math.min(filteredCmdk.length - 1, i + 1));
-                                    } else if (e.key === "ArrowUp") {
-                                        e.preventDefault();
-                                        setCmdkIndex(i => Math.max(0, i - 1));
-                                    } else if (e.key === "Enter" && filteredCmdk[cmdkIndex]) {
-                                        e.preventDefault();
-                                        go(filteredCmdk[cmdkIndex].url);
-                                    }
-                                }}
-                                placeholder="Jump to a section or collection"
-                                className="flex-1 bg-transparent text-sm outline-none placeholder:text-text-disabled dark:placeholder:text-text-disabled-dark"
-                            />
-                            <kbd className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-surface-100 dark:bg-surface-accent-800 text-text-disabled dark:text-text-disabled-dark">
-                                ESC
-                            </kbd>
-                        </div>
-                        <div className="max-h-80 overflow-y-auto p-1.5 flex flex-col gap-0.5">
-                            {filteredCmdk.length === 0 ? (
-                                <div className="py-6 text-center text-sm text-text-disabled dark:text-text-disabled-dark">
-                                    No matching sections
-                                </div>
-                            ) : (
-                                filteredCmdk.map((entry, idx) => (
-                                    <button
-                                        key={entry.id}
-                                        type="button"
-                                        onClick={() => go(entry.url)}
-                                        onMouseEnter={() => setCmdkIndex(idx)}
-                                        className={`h-9 px-2.5 rounded-md flex items-center justify-between gap-3 text-sm text-left transition-colors ${
-                                            idx === cmdkIndex
-                                                ? "bg-surface-accent-200 dark:bg-surface-accent-800 text-text-primary dark:text-text-primary-dark"
-                                                : "text-text-secondary dark:text-text-secondary-dark"
-                                        }`}
-                                    >
-                                        <span className="flex items-center gap-2.5 min-w-0">
-                                            <span className="text-text-disabled dark:text-text-disabled-dark shrink-0">
-                                                <NavIcon path={entry.path} id={entry.id}/>
-                                            </span>
-                                            <span className="truncate font-medium">{entry.name}</span>
-                                        </span>
-                                        {entry.group && (
-                                            <span className="text-xs text-text-disabled dark:text-text-disabled-dark shrink-0">
-                                                {entry.group}
-                                            </span>
-                                        )}
-                                    </button>
-                                ))
-                            )}
-                        </div>
-                    </div>
-                </div>
-            )}
+            {/* Global Cmd+K Broad Search Modal */}
+            <SearchModal open={cmdkOpen} onClose={() => setCmdkOpen(false)} entries={entries}/>
         </div>
     );
 }
