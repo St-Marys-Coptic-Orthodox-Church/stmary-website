@@ -1,5 +1,14 @@
 @import "tailwindcss";
 
+/* A finger-sized tap area for small text links on touch screens, without
+   moving anything: the padding grows the link, the margin gives it back. */
+@utility tap {
+  @media (pointer: coarse) {
+    padding-block: 12px;
+    margin-block: -12px;
+  }
+}
+
 /*
   Design direction: reverent, warm, plain-spoken. The world is an Orthodox
   church interior, so surfaces are warm paper, text is warm ink, and the one

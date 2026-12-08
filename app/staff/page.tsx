@@ -40,12 +40,12 @@ export default async function StaffPage() {
               {(person.email || person.phone) && (
                 <p className="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-sm">
                   {person.email && (
-                    <a href={`mailto:${person.email}`} className="text-accent hover:text-accent-hover">
+                    <a href={`mailto:${person.email}`} className="tap text-accent hover:text-accent-hover">
                       {person.email}
                     </a>
                   )}
                   {person.phone && (
-                    <a href={`tel:${person.phone.replace(/[^\d+]/g, "")}`} className="text-accent tabular-nums hover:text-accent-hover">
+                    <a href={`tel:${person.phone.replace(/[^\d+]/g, "")}`} className="tap text-accent tabular-nums hover:text-accent-hover">
                       {person.phone}
                     </a>
                   )}
