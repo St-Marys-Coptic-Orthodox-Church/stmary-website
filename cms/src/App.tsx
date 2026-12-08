@@ -1,15 +1,12 @@
 import React, { useCallback, useMemo } from "react";
 
 import {
-    AppBar,
     Authenticator,
     CircularProgressCenter,
-    Drawer,
     FireCMS,
     FireCMSi18nProvider,
     ModeControllerProvider,
     NavigationRoutes,
-    Scaffold,
     SideDialogs,
     SnackbarProvider,
     useBuildLocalConfigurationPersistence,
@@ -48,6 +45,8 @@ import { firebaseConfig } from "./firebase_config";
 import { useEmulatorsIfAsked } from "./emulators";
 import { canEditWebsite, fetchRole } from "./roles";
 import { familySearchControllerBuilder } from "./directory/familySearch";
+import { CmsShell } from "./shell/CmsShell";
+import { HomeView } from "./shell/HomeView";
 
 /**
  * Whether firebase_config.ts holds a real project's config, or still the placeholders the
@@ -215,13 +214,10 @@ function App() {
                                                       notAllowedError={notAllowedError}/>;
                         }
 
-                        return <Scaffold
-                            autoOpenDrawer={false}>
-                            <AppBar title={"St. Mary Website"}/>
-                            <Drawer/>
-                            <NavigationRoutes/>
+                        return <CmsShell>
+                            <NavigationRoutes homePage={<HomeView/>}/>
                             <SideDialogs/>
-                        </Scaffold>;
+                        </CmsShell>;
                     }}
                 </FireCMS>
                 </ModeControllerProvider>

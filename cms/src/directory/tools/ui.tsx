@@ -1,16 +1,16 @@
 /** Small shared pieces for the directory tools pages. */
 import React, { useCallback } from "react";
 import { useSnackbarController } from "@firecms/core";
-import { Button, cls, Paper, Typography } from "@firecms/ui";
+import { Button, cls, Typography } from "@firecms/ui";
 
 export function Page({ title, sub, actions, children }: {
     title: string; sub?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode;
 }) {
-    return <div className="w-full max-w-6xl mx-auto p-4 md:p-8 flex flex-col gap-4">
+    return <div className="w-full max-w-6xl mx-auto p-4 md:p-7 flex flex-col gap-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-                <Typography variant="h4" component="h1">{title}</Typography>
-                {sub && <Typography variant="body2" color="secondary">{sub}</Typography>}
+                <h1 className="font-headers text-2xl md:text-3xl font-normal tracking-[-0.01em] text-text-primary dark:text-text-primary-dark">{title}</h1>
+                {sub && <p className="text-sm text-text-secondary dark:text-text-secondary-dark mt-1">{sub}</p>}
             </div>
             {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
         </div>
@@ -19,10 +19,10 @@ export function Page({ title, sub, actions, children }: {
 }
 
 export function Panel({ title, children, className = "" }: { title?: React.ReactNode; children: React.ReactNode; className?: string }) {
-    return <Paper className={"p-4 flex flex-col gap-3 " + className}>
-        {title && <Typography variant="h6" component="h2">{title}</Typography>}
+    return <section className={"rounded-xl bg-surface-accent-50 dark:bg-surface-800 border border-black/[0.08] dark:border-white/[0.08] shadow-[0_1px_2px_rgba(31,27,22,0.04)] dark:shadow-none p-5 flex flex-col gap-3 " + className}>
+        {title && <h2 className="text-[15px] font-medium text-text-primary dark:text-text-primary-dark">{title}</h2>}
         {children}
-    </Paper>;
+    </section>;
 }
 
 export const Note = ({ children, className = "" }: { children: React.ReactNode; className?: string }) =>
@@ -37,7 +37,7 @@ export function Btn({ ghost, danger, small = true, className, ...props }: React.
 }
 
 /** Plain inputs styled to sit with FireCMS. */
-export const inputClass = "rounded-md border border-surface-300 dark:border-surface-700 bg-white dark:bg-surface-900 px-2 py-1 text-sm " + tap;
+export const inputClass = "rounded-lg border border-black/[0.12] dark:border-white/[0.12] bg-surface-accent-50 dark:bg-surface-900 px-3 py-1.5 text-sm " + tap;
 
 /** Full width on phones, its own width from `sm` up. */
 export const phoneFull = "max-sm:w-full max-sm:max-w-none";
