@@ -167,16 +167,16 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
                         <button
                             type="button"
                             onClick={() => go(navigation.homeUrl || "/")}
-                            title="St. Mary Parish Home"
-                            aria-label="St. Mary Parish Home"
-                            className={`h-9 rounded-lg flex items-center text-primary dark:text-[#e88b8b] hover:bg-surface-accent-200 dark:hover:bg-surface-accent-800 transition-colors shrink-0 ${
-                                expanded ? "gap-2.5 px-1.5 min-w-0" : "w-9 justify-center"
+                            title="St. Mary Coptic Orthodox Church of Chicago"
+                            aria-label="St. Mary Coptic Orthodox Church of Chicago"
+                            className={`min-h-9 rounded-lg flex items-center text-primary dark:text-[#e88b8b] hover:bg-surface-accent-200 dark:hover:bg-surface-accent-800 transition-colors shrink-0 ${
+                                expanded ? "gap-2 px-1.5 py-1 min-w-0 flex-1 text-left" : "w-9 justify-center"
                             }`}
                         >
-                            <ParishMark size={20}/>
+                            <span className="shrink-0"><ParishMark size={20}/></span>
                             {expanded && (
-                                <span className="text-[14px] font-semibold text-text-primary dark:text-text-primary-dark truncate">
-                                    St. Mary Parish
+                                <span className="text-[12.5px] leading-tight font-semibold text-text-primary dark:text-text-primary-dark">
+                                    St. Mary Coptic Orthodox Church of Chicago
                                 </span>
                             )}
                         </button>
@@ -357,7 +357,7 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
                             <ParishMark size={18}/>
                         </button>
                         <span className="text-[15px] font-semibold tracking-[-0.01em] truncate">
-                            {currentEntry?.name || "St. Mary Parish"}
+                            {currentEntry?.name || "St. Mary Coptic Orthodox Church of Chicago"}
                         </span>
                         {currentEntry?.group && (
                             <span className="hidden sm:inline-flex items-center h-5 px-2 rounded bg-surface-100 dark:bg-surface-accent-900 text-[11px] text-text-disabled dark:text-text-disabled-dark">
