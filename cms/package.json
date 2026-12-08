@@ -11,7 +11,7 @@
     "@firecms/firebase": "^3.0.0",
     "@firecms/ui": "^3.0.0",
     "firebase": "^12.9.0",
-    "leaflet": "^1.9.4",
+    "maplibre-gl": "^6.21.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-router": "^6.26.2",
@@ -39,7 +39,6 @@
   "devDependencies": {
     "@tailwindcss/typography": "^0.5.15",
     "@tailwindcss/vite": "^4.1.18",
-    "@types/leaflet": "^1.9.23",
     "@types/react": "^19.2.3",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^4.3.2",
