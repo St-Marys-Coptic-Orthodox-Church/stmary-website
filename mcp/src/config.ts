@@ -17,7 +17,11 @@ export const ALLOWED_REDIRECTS = [
     "https://console.x.ai/connectors-oauth-exchange-code/",
     "https://console.x.ai/connectors-oauth-exchange-code",
     // Grok Bot signs in through Cursor's agent service (it registers as "Cursor").
-    "https://www.cursor.com/agents/mcp/oauth/callback"
+    "https://www.cursor.com/agents/mcp/oauth/callback",
+    // Grok Bot on its own computer. A loopback callback delivers the code to the machine
+    // whose browser did the sign-in, so it only works when Grok Bot's browser signs in.
+    "http://localhost:8787/callback",
+    "http://127.0.0.1:8787/callback"
 ];
 
 export const isAllowedRedirect = (uri: string) => ALLOWED_REDIRECTS.includes(uri);
