@@ -75,10 +75,8 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
     const dirEntries = useMemo(() => entries.filter(isDirectoryEntry), [entries]);
     const webEntries = useMemo(() => entries.filter(e => !isDirectoryEntry(e)), [entries]);
 
-    const householdsEntry = useMemo(
-        () => entries.find(e => e.path === COLLECTIONS.households || e.id === COLLECTIONS.households),
-        [entries]
-    );
+    // Hidden from the nav (the Families page lists families), but still the editor.
+    const householdsCollection = navigation.getCollection(COLLECTIONS.households);
 
     const isActive = (url: string) => {
         const target = normalizeUrl(url);
@@ -96,10 +94,8 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
     // Mobile bottom bar picks up to 4 primary destinations + "More"
     const mobileTabs = useMemo(() => {
         const picks: { id: string; label: string; url: string; path: string }[] = [];
-        const consoleFamilies = dirEntries.find(e => e.path === "directory/families");
-        const households = dirEntries.find(e => e.path === COLLECTIONS.households);
-        const famTarget = consoleFamilies || households;
-        if (famTarget) picks.push({ id: famTarget.id, label: "Families", url: famTarget.url, path: famTarget.path });
+        const families = dirEntries.find(e => e.path === "directory/families");
+        if (families) picks.push({ id: families.id, label: "Families", url: families.url, path: families.path });
 
         const dashboard = dirEntries.find(e => e.path.includes("dashboard"));
         if (dashboard) {
@@ -139,10 +135,10 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
     };
 
     const openNewFamily = () => {
-        if (!householdsEntry?.collection) return;
+        if (!householdsCollection) return;
         sideEntity.open({
             path: COLLECTIONS.households,
-            collection: householdsEntry.collection,
+            collection: householdsCollection,
         });
     };
 
@@ -394,7 +390,8 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
                         >
                             {isDark ? <Sun size={15} strokeWidth={1.5}/> : <Moon size={15} strokeWidth={1.5}/>}
                         </button>
-                        {householdsEntry && (
+                        {/* The Families page has its own Add family button. */}
+                        {householdsCollection && currentEntry?.path !== "directory/families" && (
                             <button
                                 type="button"
                                 onClick={openNewFamily}

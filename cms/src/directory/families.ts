@@ -231,6 +231,9 @@ function familiesCollection(role: Role): EntityCollection {
         description: "Every household in the parish directory and the people in it. Archive a family instead of deleting it.",
         icon: "FamilyRestroom",
         group: "Directory",
+        // The Families page (FamiliesView) lists families; this collection is its editor,
+        // still reachable at /c/households.
+        hideFromNavigation: true,
         // Only clergy and admins may delete; the rules refuse servants anyway.
         permissions: { read: true, create: true, edit: true, delete: clergy },
         callbacks: { onPreSave: onFamilyPreSave },
@@ -242,6 +245,11 @@ function familiesCollection(role: Role): EntityCollection {
         // Search finds a family by anyone's name in it (see familySearch.ts).
         textSearchEnabled: true,
         defaultViewMode: smallScreenViewMode(),
+        // Compact rows; click a row to open the family. No editing inside cells, so a stray
+        // click can't archive a family or change a name.
+        defaultSize: "xs",
+        inlineEditing: false,
+        hideIdFromCollection: true,
         propertiesOrder: ["familyName", "address", "people", "archived", "unlisted",
             "street", "city", "state", "zip", "lat", "lng", "geoPrecision", "createdAt", "updatedAt", "updatedBy"],
         additionalFields: [
@@ -278,6 +286,8 @@ function familiesCollection(role: Role): EntityCollection {
             people: {
                 name: "People",
                 dataType: "array",
+                // Too tall for a table row; the Families page shows the people.
+                hideFromCollection: true,
                 validation: { max: 60 },
                 of: {
                     dataType: "map",
@@ -285,8 +295,8 @@ function familiesCollection(role: Role): EntityCollection {
                     properties: personProperties
                 }
             },
-            archived: { name: "Archived", description: "Hidden from lists, kept for the record.", dataType: "boolean" },
-            unlisted: { name: "Unlisted", description: "Leave the street address out of printed and exported lists.", dataType: "boolean" },
+            archived: { name: "Archived", description: "Hidden from lists, kept for the record.", dataType: "boolean", columnWidth: 140 },
+            unlisted: { name: "Unlisted", description: "Leave the street address out of printed and exported lists.", dataType: "boolean", columnWidth: 140 },
             createdAt: { name: "Created", dataType: "date", autoValue: "on_create", readOnly: true, hideFromCollection: true },
             updatedAt: { name: "Updated", dataType: "date", autoValue: "on_update", readOnly: true, hideFromCollection: true },
             updatedBy: { name: "Updated by", dataType: "string", readOnly: true, hideFromCollection: true }
