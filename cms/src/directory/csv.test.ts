@@ -13,6 +13,14 @@ describe("CSV text", () => {
         expect(toCSV([["a", "b,c", "say \"hi\"", "two\nlines", null, 3]])).toBe("a,\"b,c\",\"say \"\"hi\"\"\",\"two\nlines\",,3");
     });
 
+    test("keeps formula-looking values as text, and reads them back unchanged", () => {
+        const row = ["=HYPERLINK(\"http://bad.example\",\"x\")", "+1 224-210-5859", "-1", "@me", "plain", "it's fine"];
+        const text = toCSV([row]);
+        expect(text.startsWith("\"'=HYPERLINK(")).toBe(true);
+        expect(text).toContain(",'+1 224-210-5859,'-1,'@me,plain,it's fine");
+        expect(parseCSV(text)).toEqual([row]);
+    });
+
     test("parses what it writes, with CRLF and a byte-order mark", () => {
         const rows = [["x", "y, z"], ["\"q\"", "line\r\nbreak"]];
         expect(parseCSV("﻿" + toCSV(rows))).toEqual(rows);

@@ -14,10 +14,20 @@ import {
 } from "./people";
 import { zipLL } from "./geo";
 
+// A cell starting with one of these is a formula in Excel and Google Sheets.
+// Names and notes now come from people signing up on the website, so a value
+// like =HYPERLINK(...) must stay text. A leading ' does that (spreadsheets hide
+// it), and parseCSV takes it off again. It also keeps "+1 224…" phones intact.
+const FORMULA_START = /^[=+\-@\t\r]/;
+
 export function csvCell(v: unknown): string {
-    const s = v == null ? "" : String(v);
+    let s = v == null ? "" : String(v);
+    if (FORMULA_START.test(s)) s = "'" + s;
     return /[",\n\r]/.test(s) ? "\"" + s.replace(/"/g, "\"\"") + "\"" : s;
 }
+
+/** Undoes csvCell's formula guard on a cell read back in. */
+const unguard = (c: string) => (c.startsWith("'") && FORMULA_START.test(c.slice(1)) ? c.slice(1) : c);
 
 export const toCSV = (rows: unknown[][]) => rows.map(r => r.map(csvCell).join(",")).join("\r\n");
 
@@ -33,13 +43,13 @@ export function parseCSV(text: string): string[][] {
                 if (t[i + 1] === "\"") { c += "\""; i++; } else q = false;
             } else c += ch;
         } else if (ch === "\"") q = true;
-        else if (ch === ",") { r.push(c); c = ""; }
+        else if (ch === ",") { r.push(unguard(c)); c = ""; }
         else if (ch === "\n" || ch === "\r") {
             if (ch === "\r" && t[i + 1] === "\n") i++;
-            r.push(c); rows.push(r); r = []; c = "";
+            r.push(unguard(c)); rows.push(r); r = []; c = "";
         } else c += ch;
     }
-    if (c !== "" || r.length) { r.push(c); rows.push(r); }
+    if (c !== "" || r.length) { r.push(unguard(c)); rows.push(r); }
     return rows;
 }
 
