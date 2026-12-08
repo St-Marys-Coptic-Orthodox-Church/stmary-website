@@ -1,6 +1,7 @@
 import express from "express";
 import { initializeApp } from "firebase-admin/app";
 import { onRequest } from "firebase-functions/v2/https";
+import { defineSecret } from "firebase-functions/params";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { mcpAuthRouter, getOAuthProtectedResourceMetadataUrl } from "@modelcontextprotocol/sdk/server/auth/router.js";
@@ -14,6 +15,9 @@ import { registerTools } from "./tools.js";
 // everything is on https://admin-stmarychicago.web.app.
 
 initializeApp();
+
+/** A fine-grained GitHub token for this repo only (contents and pull requests), for CMS code changes. */
+const githubToken = defineSecret("CMS_GITHUB_TOKEN");
 
 const app = express();
 // Behind Firebase Hosting and Cloud Run; needed for the SDK's per-IP rate limits.
@@ -41,7 +45,8 @@ app.post("/mcp", bearer, express.json(), async (req, res) => {
     const server = new McpServer({ name: "stmary-cms", version: "1.0.0" });
     registerTools(server, {
         email: String(req.auth?.extra?.email ?? ""),
-        grantId: (req.auth?.extra?.grantId as string | null) ?? undefined
+        grantId: (req.auth?.extra?.grantId as string | null) ?? undefined,
+        githubToken: githubToken.value() || undefined
     });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on("close", () => {
@@ -56,4 +61,4 @@ app.all("/mcp", (_req, res) => {
     res.status(405).set("Allow", "POST").json({ error: "Use POST" });
 });
 
-export const mcp = onRequest({ region: "us-central1", memory: "512MiB", maxInstances: 5 }, app);
+export const mcp = onRequest({ region: "us-central1", memory: "512MiB", maxInstances: 5, secrets: [githubToken] }, app);
