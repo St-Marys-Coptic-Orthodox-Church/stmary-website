@@ -1,0 +1,33 @@
+// Where the server lives and who may connect to it.
+
+/** The CMS site. Hosting rewrites the MCP and OAuth paths here to this function. */
+export const SITE = "https://admin-stmarychicago.web.app";
+export const MCP_URL = `${SITE}/mcp`;
+
+/**
+ * The only places a sign-in may send its code back to: Claude's and Grok's connector
+ * callbacks. A client asking for any other redirect is refused at registration, so an
+ * attacker can't register their own callback and phish an admin's sign-in.
+ */
+export const ALLOWED_REDIRECTS = [
+    "https://claude.ai/api/mcp/auth_callback",
+    "https://claude.com/api/mcp/auth_callback",
+    "https://grok.com/connectors-oauth-exchange-code/",
+    "https://grok.com/connectors-oauth-exchange-code",
+    "https://console.x.ai/connectors-oauth-exchange-code/",
+    "https://console.x.ai/connectors-oauth-exchange-code"
+];
+
+export const isAllowedRedirect = (uri: string) => ALLOWED_REDIRECTS.includes(uri);
+
+/** Lifetimes, in seconds. */
+export const TTL = { request: 10 * 60, code: 5 * 60, access: 60 * 60, refresh: 30 * 24 * 60 * 60 };
+
+/** Firestore collections. Browsers can't read or write them (firestore.rules denies). */
+export const COL = {
+    clients: "mcpClients",
+    requests: "mcpAuthRequests",
+    codes: "mcpCodes",
+    tokens: "mcpTokens",
+    audit: "mcpAudit"
+} as const;
