@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <meta name="robots" content="noindex"/>
+    <title>Connect to St. Mary CMS</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f3f4f6; color: #1f1b16;
+               font: 15px/1.5 "IBM Plex Sans", system-ui, -apple-system, sans-serif; padding: 20px; }
+        main { width: 100%; max-width: 420px; background: #fff; border: 1px solid #e5e5e5; border-radius: 14px; padding: 28px; }
+        h1 { font-size: 21px; font-weight: 600; margin: 12px 0 6px; }
+        p { margin: 0 0 14px; color: #4b4b52; }
+        .cross { color: #8b1c1c; font-size: 26px; line-height: 1; }
+        button { width: 100%; padding: 11px 14px; border-radius: 9px; font: inherit; font-weight: 500; cursor: pointer;
+                 border: 1px solid #d9d9de; background: #fff; color: #1f1b16; margin-top: 8px; }
+        button.primary { background: #8b1c1c; border-color: #8b1c1c; color: #fff; }
+        button:disabled { opacity: .6; cursor: default; }
+        .who { background: #f6f6f8; border-radius: 9px; padding: 10px 12px; margin: 14px 0; font-size: 14px; }
+        .error { color: #a12020; }
+        [hidden] { display: none !important; }
+    </style>
+</head>
+<body>
+<main>
+    <div class="cross" aria-hidden="true">☩</div>
+    <h1 id="title">Connect to St. Mary CMS</h1>
+    <p id="intro">Loading…</p>
+    <div id="signin" hidden>
+        <button id="google" class="primary" type="button">Sign in with Google</button>
+    </div>
+    <div id="consent" hidden>
+        <div class="who">Signed in as <strong id="email"></strong></div>
+        <p id="ask"></p>
+        <button id="allow" class="primary" type="button">Allow</button>
+        <button id="deny" type="button">Cancel</button>
+    </div>
+    <p id="error" class="error" role="alert" hidden></p>
+</main>
+<script type="module" src="/src/mcpLogin.ts"></script>
+</body>
+</html>
