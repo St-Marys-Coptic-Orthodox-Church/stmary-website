@@ -19,7 +19,7 @@ function fail(message: string) {
 function showConsent(user: User) {
     $("signin").hidden = true;
     $("email").textContent = user.email || "";
-    $("ask").textContent = `${clientName} will be able to read and change the St. Mary website and CMS as you. You can disconnect it at any time in ${clientName}'s connector settings.`;
+    $("ask").textContent = `${clientName} will be able to read and edit the St. Mary website content as you, and read the parish directory (families and their members). What it reads goes to ${clientName}'s service. You can disconnect it at any time in ${clientName}'s connector settings.`;
     $("consent").hidden = false;
 }
 
@@ -29,7 +29,13 @@ async function submit(decision: "allow" | "deny") {
     const form = document.createElement("form");
     form.method = "POST";
     form.action = "/oauth/approve";
-    const fields: Record<string, string> = { req: reqId, decision, idToken: user && decision === "allow" ? await user.getIdToken(true) : "" };
+    const allow = !!user && decision === "allow";
+    // The Firebase session lets the server make changes as this admin (mcp/src/asUser.ts).
+    const fields: Record<string, string> = {
+        req: reqId, decision,
+        idToken: allow ? await user.getIdToken(true) : "",
+        refreshToken: allow ? user.refreshToken : ""
+    };
     for (const [name, value] of Object.entries(fields)) {
         const input = document.createElement("input");
         input.type = "hidden";

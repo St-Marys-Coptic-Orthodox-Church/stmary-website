@@ -22,19 +22,20 @@ async function idTokenFor(email) {
   const s = await (await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password: "secret123", returnSecureToken: true }) })).json();
   await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/projects/${P}/accounts:update`, { method: "POST", headers: owner, body: JSON.stringify({ localId: s.localId, emailVerified: true }) });
   const t = await (await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password: "secret123", returnSecureToken: true }) })).json();
-  return t.idToken;
+  return { idToken: t.idToken, refreshToken: t.refreshToken };
 }
 const form = o => new URLSearchParams(o);
 const mcp = (token, method, params = {}) => fetch(`${FN}/mcp`, { method: "POST", headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), "Content-Type": "application/json", Accept: "application/json, text/event-stream", "MCP-Protocol-Version": "2025-06-18" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
 
-async function signIn(clientId, email) {
+async function signIn(clientId, email, withSession = true) {
   const verifier = b64u(randomBytes(32)), challenge = b64u(createHash("sha256").update(verifier).digest());
   const q = form({ response_type: "code", client_id: clientId, redirect_uri: CB, code_challenge: challenge, code_challenge_method: "S256", state: "xyz", resource: "https://admin-stmarychicago.web.app/mcp" });
   const a = await fetch(`${FN}/authorize?${q}`, { redirect: "manual" });
   const loc = a.headers.get("location") || "";
   const req = new URL(loc, "https://x").searchParams.get("req");
   const info = await (await fetch(`${FN}/oauth/request?req=${req}`)).json();
-  const approve = await fetch(`${FN}/oauth/approve`, { method: "POST", redirect: "manual", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: form({ req, idToken: await idTokenFor(email), decision: "allow" }) });
+  const t = await idTokenFor(email);
+  const approve = await fetch(`${FN}/oauth/approve`, { method: "POST", redirect: "manual", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: form({ req, idToken: t.idToken, refreshToken: withSession ? t.refreshToken : "", decision: "allow" }) });
   return { a, loc, req, approve, verifier, info };
 }
 
@@ -85,6 +86,69 @@ check("old refresh token can't be reused", r2.status === 400, r2.status);
 
 const sv = await signIn(client.client_id, "servant@example.com");
 check("a servant (not admin) is refused", sv.approve.status === 403, sv.approve.status);
+
+// ---- Editing, appearance and directory tools (as the admin, through Firestore's rules) ----
+const call = async (token, name, args = {}) => (await (await mcp(token, "tools/call", { name, arguments: args })).json()).result;
+const out = r => { try { return JSON.parse(r.content[0].text); } catch { return r.content[0].text; } };
+const at = r1.access_token;
+const names = list.result.tools.map(t => t.name);
+check("no delete tool exists", !names.some(n => /delete|remove/.test(n)), names.join(","));
+check("whoami says it can edit", out(await call(at, "whoami")).canEdit === true);
+
+const created = await call(at, "create_content", { collection: "announcements", fields: { title: "Test feast", date: "2027-01-07", language: "English", body: "Hello" } });
+check("create_content works as the admin", !created.isError, JSON.stringify(created).slice(0, 300));
+const newId = out(created).created?.id;
+const raw = await (await fetch(`${FS}/announcements/${newId}`, { headers: owner })).json();
+check("stored types match the CMS (date is a noon-UTC timestamp)", raw.fields?.date?.timestampValue === "2027-01-07T12:00:00Z" && raw.fields?.title?.stringValue === "Test feast", JSON.stringify(raw.fields));
+const upd = await call(at, "update_content", { collection: "announcements", id: newId, fields: { title: "Renamed feast" } });
+const afterUpd = out(upd).updated;
+check("update_content changes only the given field", afterUpd?.title === "Renamed feast" && afterUpd?.body === "Hello", JSON.stringify(upd).slice(0, 300));
+const badField = await call(at, "update_content", { collection: "announcements", id: newId, fields: { language: "French" } });
+check("a bad value is refused with a reason", badField.isError && /English, Arabic/.test(badField.content[0].text));
+const missing = await call(at, "update_content", { collection: "announcements", id: "does-not-exist", fields: { title: "x" } });
+check("editing a missing item fails instead of creating it", missing.isError);
+const ev = await call(at, "create_content", { collection: "events", fields: { title: "Vespers", startDate: "2027-01-06T18:00" } });
+const evRaw = await (await fetch(`${FS}/events/${out(ev).created?.id}`, { headers: owner })).json();
+check("event times are stored as Chicago time", evRaw.fields?.startDate?.timestampValue === "2027-01-07T00:00:00Z", JSON.stringify(evRaw.fields?.startDate));
+
+const setSettings = await call(at, "update_site_settings", { fields: { phone: "(847) 555-0100" } });
+check("update_site_settings works", !setSettings.isError && out(setSettings).updated?.phone === "(847) 555-0100", JSON.stringify(setSettings).slice(0, 300));
+
+const draft = await call(at, "update_appearance_draft", { kind: "theme", fields: { accentColor: "#1f4e79", textSize: "large" } });
+check("theme draft saved", !draft.isError && out(draft).draft?.accentColor === "#1f4e79", JSON.stringify(draft).slice(0, 300));
+const pub = await call(at, "publish_appearance", { kind: "theme" });
+check("publish makes the draft live", !pub.isError && out(pub).published?.accentColor === "#1f4e79" && out(pub).published?.textSize === "large", JSON.stringify(pub).slice(0, 300));
+
+await fetch(`${FS}/households/fam1`, { method: "PATCH", headers: owner, body: JSON.stringify({ fields: {
+  familyName: { stringValue: "Sample" }, street: { stringValue: "1 Hidden Ln" }, city: { stringValue: "Palatine" }, unlisted: { booleanValue: true },
+  ownerUid: { stringValue: "secret-owner" },
+  people: { arrayValue: { values: [
+    { mapValue: { fields: { id: { stringValue: "p1" }, first: { stringValue: "Mina" }, last: { stringValue: "Sample" }, relation: { stringValue: "head" }, status: { stringValue: "active" }, uid: { stringValue: "secret-uid" }, phone: { stringValue: "6305550100" } } } },
+    { mapValue: { fields: { id: { stringValue: "p2" }, first: { stringValue: "Mary" }, last: { stringValue: "Sample" }, relation: { stringValue: "spouse" }, status: { stringValue: "visitor" } } } }
+  ] } } } }) });
+const found = out(await call(at, "search_families", { query: "sample" }));
+check("search_families finds the family with status counts", found.totalFamilies >= 1 && found.membersByStatus?.Visitor >= 1, JSON.stringify(found).slice(0, 300));
+const byStatus = out(await call(at, "search_families", { status: "visitor" }));
+check("search_families filters by status", byStatus.families?.some(f => f.id === "fam1"));
+const fam = out(await call(at, "get_family", { id: "fam1" }));
+const famText = JSON.stringify(fam);
+check("an unlisted family's street is withheld", !famText.includes("1 Hidden Ln") && /withheld/.test(famText), famText.slice(0, 300));
+check("account links are never returned", !famText.includes("secret-uid") && !famText.includes("secret-owner"));
+const auditSnap = await (await fetch(`${FS}/mcpAudit?pageSize=50`, { headers: owner })).json();
+check("changes and lookups are audited", (auditSnap.documents || []).length >= 5, (auditSnap.documents || []).length);
+
+// A connection made without a Firebase session can read but not edit.
+const old = await signIn(client.client_id, "tester@example.com", false);
+const oldCode = new URL(old.approve.headers.get("location")).searchParams.get("code");
+const oldTok = await (await tokenReq({ grant_type: "authorization_code", code: oldCode, code_verifier: old.verifier, redirect_uri: CB })).json();
+const oldWrite = await call(oldTok.access_token, "create_content", { collection: "pages", fields: { title: "Nope" } });
+check("an old connection is told to reconnect before editing", oldWrite.isError && /reconnect/i.test(oldWrite.content[0].text), JSON.stringify(oldWrite).slice(0, 200));
+
+// Disconnecting (revoking the refresh token) deletes the stored session.
+const grantsBefore = ((await (await fetch(`${FS}/mcpGrants?pageSize=50`, { headers: owner })).json()).documents || []).length;
+await fetch(`${FN}/revoke`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: form({ client_id: client.client_id, token: r1.refresh_token }) });
+const grantsAfter = ((await (await fetch(`${FS}/mcpGrants?pageSize=50`, { headers: owner })).json()).documents || []).length;
+check("disconnecting deletes the stored session", grantsAfter === grantsBefore - 1, `${grantsBefore} -> ${grantsAfter}`);
 
 // Removing someone from admins cuts off their existing token.
 await fetch(`${FS}/admins/tester@example.com`, { method: "DELETE", headers: owner });
