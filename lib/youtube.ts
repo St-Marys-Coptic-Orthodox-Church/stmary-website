@@ -1,3 +1,12 @@
+/**
+ * The same YouTube embed on YouTube's privacy-enhanced address
+ * (youtube-nocookie.com), which sets no cookies until someone presses play.
+ * Other addresses pass through unchanged.
+ */
+export function privacyEmbedUrl(url: string): string {
+  return url.replace(/^https:\/\/(www\.)?youtube\.com\/embed\//, "https://www.youtube-nocookie.com/embed/");
+}
+
 export type YTVideo = {
   id: string;
   title: string;
