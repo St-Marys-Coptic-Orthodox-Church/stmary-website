@@ -40,8 +40,8 @@ function normalizeUrl(url: string): string {
 }
 
 /**
- * Custom responsive shell wrapping FireCMS's NavigationRoutes and SideDialogs.
- * Desktop: 248px warm-neutral sidebar + 60px top bar + Cmd+K command palette.
+ * High-density operational shell (Mock 3) wrapping FireCMS's NavigationRoutes and SideDialogs.
+ * Desktop: 56px icon rail + 48px top bar + Cmd+K command palette.
  * Mobile (<1024px): compact top bar + fixed bottom tab bar + slide-up "More" sheet.
  */
 export function CmsShell({ children }: { children: React.ReactNode }) {
@@ -87,18 +87,23 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
     // Mobile bottom bar picks up to 4 primary destinations + "More"
     const mobileTabs = useMemo(() => {
         const picks: { id: string; label: string; url: string; path: string }[] = [];
+        const consoleFamilies = dirEntries.find(e => e.path === "directory/families");
+        const households = dirEntries.find(e => e.path === COLLECTIONS.households);
+        const famTarget = consoleFamilies || households;
+        if (famTarget) picks.push({ id: famTarget.id, label: "Families", url: famTarget.url, path: famTarget.path });
+
         const dashboard = dirEntries.find(e => e.path.includes("dashboard"));
         if (dashboard) {
-            picks.push({ id: dashboard.id, label: "Home", url: dashboard.url, path: dashboard.path });
+            picks.push({ id: dashboard.id, label: "Dashboard", url: dashboard.url, path: dashboard.path });
         } else {
             picks.push({ id: "__home", label: "Home", url: navigation.homeUrl || "/", path: "dashboard" });
         }
-        const families = dirEntries.find(e => e.path === COLLECTIONS.households);
-        if (families) picks.push({ id: families.id, label: "Families", url: families.url, path: families.path });
+
         const visits = dirEntries.find(e => e.path.includes("visits"));
         const health = dirEntries.find(e => e.path.includes("health"));
         if (visits) picks.push({ id: visits.id, label: "Visits", url: visits.url, path: visits.path });
         else if (health) picks.push({ id: health.id, label: "Health", url: health.url, path: health.path });
+
         const map = dirEntries.find(e => e.path.includes("map"));
         if (map) picks.push({ id: map.id, label: "Map", url: map.url, path: map.path });
         return picks;
@@ -162,195 +167,169 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
 
     return (
         <div className="w-full h-screen flex bg-surface-50 dark:bg-surface-900 text-text-primary dark:text-text-primary-dark overflow-hidden">
-            {/* Desktop Sidebar */}
-            <aside className="hidden lg:flex w-[248px] shrink-0 flex-col justify-between bg-surface-accent-100 dark:bg-surface-950 border-r border-black/[0.08] dark:border-white/[0.08]">
-                <div className="p-3 flex flex-col overflow-y-auto no-scrollbar">
-                    {/* Brand */}
+            {/* Desktop 56px Icon Rail */}
+            <aside className="hidden lg:flex w-14 shrink-0 flex-col items-center justify-between py-3 bg-surface-accent-100 dark:bg-surface-950 border-r border-black/[0.08] dark:border-white/[0.08]">
+                <div className="flex flex-col items-center gap-1.5 w-full overflow-y-auto no-scrollbar px-2">
                     <button
                         type="button"
                         onClick={() => go(navigation.homeUrl || "/")}
-                        className="flex items-center gap-2.5 px-2 pt-1 pb-4 text-left group"
+                        title="St. Mary Parish Home"
+                        aria-label="St. Mary Parish Home"
+                        className="w-9 h-9 mb-2 rounded-lg flex items-center justify-center text-primary dark:text-[#e88b8b] hover:bg-surface-accent-200 dark:hover:bg-surface-accent-800 transition-colors shrink-0"
                     >
-                        <span className="w-6 h-6 flex items-center justify-center text-primary dark:text-[#e08282] shrink-0">
-                            <ParishMark size={20}/>
-                        </span>
-                        <span className="min-w-0">
-                            <span className="block text-[15px] font-semibold leading-tight tracking-[-0.01em] truncate">
-                                St. Mary Parish
-                            </span>
-                            <span className="block text-xs text-text-disabled dark:text-text-disabled-dark truncate">
-                                Directory &amp; Website
-                            </span>
-                        </span>
+                        <ParishMark size={20}/>
                     </button>
 
-                    {/* Cmd+K Search Trigger */}
                     <button
                         type="button"
                         onClick={() => setCmdkOpen(true)}
-                        className="h-9 px-2.5 rounded-lg bg-surface-accent-50 dark:bg-surface-800 border border-black/[0.08] dark:border-white/[0.08] hover:border-black/[0.16] dark:hover:border-white/[0.15] text-text-disabled dark:text-text-disabled-dark text-[13px] flex items-center justify-between transition-colors"
+                        title="Quick jump (⌘K)"
+                        aria-label="Quick jump"
+                        className="w-9 h-9 mb-1 rounded-lg flex items-center justify-center text-text-disabled dark:text-text-disabled-dark hover:bg-surface-accent-200 dark:hover:bg-surface-accent-800 hover:text-text-primary dark:hover:text-text-primary-dark transition-colors shrink-0"
                     >
-                        <span className="flex items-center gap-2">
-                            <Search {...ICON_16}/>
-                            <span>Search</span>
-                        </span>
-                        <kbd className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-surface-100 dark:bg-surface-accent-800 border border-black/[0.08] dark:border-white/[0.08]">
-                            ⌘K
-                        </kbd>
+                        <Search {...ICON_16}/>
                     </button>
 
-                    {/* Directory Navigation */}
-                    {dirEntries.length > 0 && (
-                        <div className="mt-6">
-                            <div className="px-2 mb-2 text-xs text-text-disabled dark:text-text-disabled-dark">
-                                Directory
-                            </div>
-                            <nav className="flex flex-col gap-0.5" aria-label="Directory">
-                                {dirEntries.map(entry => {
-                                    const active = isActive(entry.url);
-                                    return (
-                                        <button
-                                            key={entry.id}
-                                            type="button"
-                                            onClick={() => go(entry.url)}
-                                            className={`h-9 px-2 rounded-lg flex items-center gap-2.5 text-sm text-left transition-colors ${
-                                                active
-                                                    ? "bg-surface-100 dark:bg-surface-accent-800 text-text-primary dark:text-text-primary-dark font-medium dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-                                                    : "text-text-secondary dark:text-text-secondary-dark hover:bg-surface-100/70 dark:hover:bg-surface-accent-800/70 hover:text-text-primary dark:hover:text-text-primary-dark"
-                                            }`}
-                                        >
-                                            <span className={`w-4 h-4 flex items-center justify-center shrink-0 ${
-                                                active ? "text-primary dark:text-[#e08282]" : "text-text-disabled dark:text-text-disabled-dark"
-                                            }`}>
-                                                <NavIcon path={entry.path} id={entry.id}/>
-                                            </span>
-                                            <span className="truncate">{entry.name}</span>
-                                        </button>
-                                    );
-                                })}
-                            </nav>
-                        </div>
-                    )}
+                    {dirEntries.map(entry => {
+                        const active = isActive(entry.url);
+                        return (
+                            <button
+                                key={entry.id}
+                                type="button"
+                                onClick={() => go(entry.url)}
+                                title={entry.name}
+                                aria-label={entry.name}
+                                className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors shrink-0 ${
+                                    active
+                                        ? "bg-surface-accent-200 dark:bg-surface-accent-800 text-primary dark:text-[#e88b8b]"
+                                        : "text-text-disabled dark:text-text-disabled-dark hover:bg-surface-accent-200/70 dark:hover:bg-surface-accent-800/70 hover:text-text-primary dark:hover:text-text-primary-dark"
+                                }`}
+                            >
+                                <NavIcon path={entry.path} id={entry.id}/>
+                            </button>
+                        );
+                    })}
 
-                    {/* Website Navigation */}
                     {webEntries.length > 0 && (
-                        <div className="mt-6">
-                            <div className="px-2 mb-2 text-xs text-text-disabled dark:text-text-disabled-dark">
-                                Website
-                            </div>
-                            <nav className="flex flex-col gap-0.5" aria-label="Website">
-                                {webEntries.map(entry => {
-                                    const active = isActive(entry.url);
-                                    return (
-                                        <button
-                                            key={entry.id}
-                                            type="button"
-                                            onClick={() => go(entry.url)}
-                                            className={`h-9 px-2 rounded-lg flex items-center gap-2.5 text-sm text-left transition-colors ${
-                                                active
-                                                    ? "bg-surface-100 dark:bg-surface-accent-800 text-text-primary dark:text-text-primary-dark font-medium dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-                                                    : "text-text-secondary dark:text-text-secondary-dark hover:bg-surface-100/70 dark:hover:bg-surface-accent-800/70 hover:text-text-primary dark:hover:text-text-primary-dark"
-                                            }`}
-                                        >
-                                            <span className={`w-4 h-4 flex items-center justify-center shrink-0 ${
-                                                active ? "text-primary dark:text-[#e08282]" : "text-text-disabled dark:text-text-disabled-dark"
-                                            }`}>
-                                                <NavIcon path={entry.path} id={entry.id}/>
-                                            </span>
-                                            <span className="truncate">{entry.name}</span>
-                                        </button>
-                                    );
-                                })}
-                            </nav>
-                        </div>
+                        <>
+                            <div className="w-6 my-1.5 border-t border-black/[0.08] dark:border-white/[0.08] shrink-0"/>
+                            {webEntries.map(entry => {
+                                const active = isActive(entry.url);
+                                return (
+                                    <button
+                                        key={entry.id}
+                                        type="button"
+                                        onClick={() => go(entry.url)}
+                                        title={entry.name}
+                                        aria-label={entry.name}
+                                        className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors shrink-0 ${
+                                            active
+                                                ? "bg-surface-accent-200 dark:bg-surface-accent-800 text-primary dark:text-[#e88b8b]"
+                                                : "text-text-disabled dark:text-text-disabled-dark hover:bg-surface-accent-200/70 dark:hover:bg-surface-accent-800/70 hover:text-text-primary dark:hover:text-text-primary-dark"
+                                        }`}
+                                    >
+                                        <NavIcon path={entry.path} id={entry.id}/>
+                                    </button>
+                                );
+                            })}
+                        </>
                     )}
                 </div>
 
-                {/* User Footer */}
-                <div className="p-3 border-t border-black/[0.08] dark:border-white/[0.08] flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-8 h-8 rounded-lg bg-surface-100 dark:bg-surface-accent-800 border border-black/[0.08] dark:border-white/[0.08] flex items-center justify-center text-xs font-medium text-text-secondary dark:text-text-secondary-dark shrink-0">
-                            {initialsOf(displayName, email)}
-                        </div>
-                        <div className="min-w-0">
-                            <div className="text-[13px] font-medium leading-tight truncate">{displayName}</div>
-                            <div className="text-xs text-text-disabled dark:text-text-disabled-dark truncate">{email}</div>
-                        </div>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                        <button
-                            type="button"
-                            onClick={toggleTheme}
-                            title={isDark ? "Switch to light mode" : "Switch to dark mode"}
-                            aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-                            className="w-8 h-8 rounded-lg flex items-center justify-center text-text-disabled dark:text-text-disabled-dark hover:bg-surface-100 dark:hover:bg-surface-accent-800 hover:text-text-primary dark:hover:text-text-primary-dark transition-colors"
-                        >
-                            {isDark ? <Sun {...ICON_16}/> : <Moon {...ICON_16}/>}
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => auth.signOut()}
-                            title="Sign out"
-                            aria-label="Sign out"
-                            className="w-8 h-8 rounded-lg flex items-center justify-center text-text-disabled dark:text-text-disabled-dark hover:bg-surface-100 dark:hover:bg-surface-accent-800 hover:text-text-primary dark:hover:text-text-primary-dark transition-colors"
-                        >
-                            <LogOut {...ICON_16}/>
-                        </button>
+                {/* Rail Footer */}
+                <div className="flex flex-col items-center gap-1.5 pt-2 border-t border-black/[0.08] dark:border-white/[0.08] w-full px-2">
+                    <button
+                        type="button"
+                        onClick={toggleTheme}
+                        title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+                        aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+                        className="w-9 h-9 rounded-lg flex items-center justify-center text-text-disabled dark:text-text-disabled-dark hover:bg-surface-accent-200 dark:hover:bg-surface-accent-800 hover:text-text-primary dark:hover:text-text-primary-dark transition-colors"
+                    >
+                        {isDark ? <Sun {...ICON_16}/> : <Moon {...ICON_16}/>}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => auth.signOut()}
+                        title={`Sign out (${email || displayName})`}
+                        aria-label="Sign out"
+                        className="w-9 h-9 rounded-lg flex items-center justify-center text-text-disabled dark:text-text-disabled-dark hover:bg-surface-accent-200 dark:hover:bg-surface-accent-800 hover:text-text-primary dark:hover:text-text-primary-dark transition-colors"
+                    >
+                        <LogOut {...ICON_16}/>
+                    </button>
+                    <div
+                        title={`${displayName}${email ? ` (${email})` : ""}`}
+                        className="w-8 h-8 rounded-md bg-surface-accent-200 dark:bg-surface-accent-800 border border-black/[0.08] dark:border-white/[0.08] flex items-center justify-center font-mono text-[11px] font-medium text-text-secondary dark:text-text-secondary-dark"
+                    >
+                        {initialsOf(displayName, email)}
                     </div>
                 </div>
             </aside>
 
             {/* Main Column */}
             <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden">
-                {/* Top Header */}
-                <header className="h-14 lg:h-[60px] px-4 lg:px-7 border-b border-black/[0.08] dark:border-white/[0.08] bg-surface-50 dark:bg-surface-900 flex items-center justify-between gap-3 shrink-0">
+                {/* Compact Operational Top Bar */}
+                <header className="h-12 px-4 lg:px-5 border-b border-black/[0.08] dark:border-white/[0.08] bg-surface-accent-50 dark:bg-surface-800 flex items-center justify-between gap-3 shrink-0">
                     <div className="flex items-center gap-2.5 min-w-0">
                         <button
                             type="button"
                             onClick={() => go(navigation.homeUrl || "/")}
-                            className="lg:hidden w-7 h-7 flex items-center justify-center text-primary dark:text-[#e08282] shrink-0"
+                            className="lg:hidden w-7 h-7 flex items-center justify-center text-primary dark:text-[#e88b8b] shrink-0"
                             aria-label="Home"
                         >
                             <ParishMark size={18}/>
                         </button>
-                        <span className="font-headers text-[22px] lg:text-[26px] font-normal leading-tight tracking-[-0.01em] truncate">
+                        <span className="text-[15px] font-semibold tracking-[-0.01em] truncate">
                             {currentEntry?.name || "St. Mary Parish"}
                         </span>
+                        {currentEntry?.group && (
+                            <span className="hidden sm:inline-flex items-center h-5 px-2 rounded bg-surface-100 dark:bg-surface-accent-900 text-[11px] text-text-disabled dark:text-text-disabled-dark">
+                                {currentEntry.group}
+                            </span>
+                        )}
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
                         <button
                             type="button"
                             onClick={() => setCmdkOpen(true)}
-                            aria-label="Search"
-                            className="lg:hidden w-9 h-9 rounded-lg bg-surface-accent-50 dark:bg-surface-800 border border-black/[0.08] dark:border-white/[0.08] flex items-center justify-center text-text-secondary dark:text-text-secondary-dark"
+                            className="hidden sm:inline-flex items-center gap-2 h-8 px-2.5 rounded-md bg-surface-50 dark:bg-surface-900 border border-black/[0.09] dark:border-white/[0.09] hover:border-black/[0.16] dark:hover:border-white/[0.16] text-xs text-text-disabled dark:text-text-disabled-dark transition-colors"
                         >
-                            <Search {...ICON_16}/>
+                            <Search size={14} strokeWidth={1.5}/>
+                            <span>Jump to…</span>
+                            <kbd className="font-mono text-[10px] px-1 py-0.5 rounded bg-surface-100 dark:bg-surface-accent-800">⌘K</kbd>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setCmdkOpen(true)}
+                            aria-label="Search"
+                            className="sm:hidden w-8 h-8 rounded-md bg-surface-100 dark:bg-surface-accent-900 border border-black/[0.08] dark:border-white/[0.08] flex items-center justify-center text-text-secondary dark:text-text-secondary-dark"
+                        >
+                            <Search size={15} strokeWidth={1.5}/>
                         </button>
                         <button
                             type="button"
                             onClick={toggleTheme}
                             aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-                            className="lg:hidden w-9 h-9 rounded-lg bg-surface-accent-50 dark:bg-surface-800 border border-black/[0.08] dark:border-white/[0.08] flex items-center justify-center text-text-secondary dark:text-text-secondary-dark"
+                            className="lg:hidden w-8 h-8 rounded-md bg-surface-100 dark:bg-surface-accent-900 border border-black/[0.08] dark:border-white/[0.08] flex items-center justify-center text-text-secondary dark:text-text-secondary-dark"
                         >
-                            {isDark ? <Sun {...ICON_16}/> : <Moon {...ICON_16}/>}
+                            {isDark ? <Sun size={15} strokeWidth={1.5}/> : <Moon size={15} strokeWidth={1.5}/>}
                         </button>
                         {householdsEntry && (
                             <button
                                 type="button"
                                 onClick={openNewFamily}
-                                className="h-9 px-3 lg:px-4 rounded-lg bg-primary hover:bg-primary-light active:scale-[0.98] text-[#fdfbf7] text-sm font-medium inline-flex items-center gap-1.5 transition-all dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
+                                className="h-8 px-3 rounded-md bg-primary hover:bg-primary-light active:scale-[0.98] text-white text-[13px] font-medium inline-flex items-center gap-1.5 transition-all"
                             >
-                                <Plus {...ICON_16}/>
+                                <Plus size={15} strokeWidth={1.75}/>
                                 <span className="hidden sm:inline">Add family</span>
-                                <span className="sm:hidden">Add</span>
+                                <span className="sm:hidden">New</span>
                             </button>
                         )}
                     </div>
                 </header>
 
                 {/* Main Content (FireCMS NavigationRoutes + SideDialogs) */}
-                <main className="flex-1 min-h-0 overflow-auto pb-20 lg:pb-0 relative">
+                <main className="flex-1 min-h-0 overflow-auto pb-16 lg:pb-0 relative">
                     {children}
                 </main>
             </div>
@@ -369,7 +348,7 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
                             onClick={() => go(t.url)}
                             className={`flex flex-col items-center justify-center gap-1 text-[11px] transition-colors ${
                                 active
-                                    ? "text-primary dark:text-[#e08282] font-medium"
+                                    ? "text-primary dark:text-[#e88b8b] font-medium"
                                     : "text-text-disabled dark:text-text-disabled-dark"
                             }`}
                         >
@@ -383,7 +362,7 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
                     onClick={() => setMoreOpen(true)}
                     className={`flex flex-col items-center justify-center gap-1 text-[11px] transition-colors ${
                         moreOpen
-                            ? "text-primary dark:text-[#e08282] font-medium"
+                            ? "text-primary dark:text-[#e88b8b] font-medium"
                             : "text-text-disabled dark:text-text-disabled-dark"
                     }`}
                 >
@@ -402,12 +381,12 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
                     <div className="cms-sheet-up absolute bottom-0 inset-x-0 max-h-[82vh] overflow-y-auto rounded-t-2xl bg-surface-accent-50 dark:bg-surface-800 border-t border-black/[0.12] dark:border-white/[0.12] px-5 pt-3 pb-8 shadow-2xl">
                         <div className="w-9 h-1 rounded-full bg-black/15 dark:bg-white/20 mx-auto mb-4"/>
                         <div className="flex items-center justify-between mb-4">
-                            <span className="font-headers text-lg">All sections</span>
+                            <span className="text-base font-semibold">All sections</span>
                             <button
                                 type="button"
                                 onClick={() => setMoreOpen(false)}
                                 aria-label="Close"
-                                className="w-9 h-9 rounded-lg flex items-center justify-center text-text-secondary dark:text-text-secondary-dark"
+                                className="w-9 h-9 rounded-md flex items-center justify-center text-text-secondary dark:text-text-secondary-dark"
                             >
                                 <X {...ICON_16}/>
                             </button>
@@ -422,7 +401,7 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
                                             key={e.id}
                                             type="button"
                                             onClick={() => go(e.url)}
-                                            className="min-h-11 px-3 py-2 rounded-lg bg-surface-100 dark:bg-surface-accent-800 border border-black/[0.06] dark:border-white/[0.08] flex items-center gap-2 text-sm text-left"
+                                            className="min-h-11 px-3 py-2 rounded-md bg-surface-100 dark:bg-surface-accent-900 border border-black/[0.06] dark:border-white/[0.08] flex items-center gap-2 text-sm text-left"
                                         >
                                             <span className="text-text-disabled dark:text-text-disabled-dark shrink-0">
                                                 <NavIcon path={e.path} id={e.id}/>
@@ -443,7 +422,7 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
                                             key={e.id}
                                             type="button"
                                             onClick={() => go(e.url)}
-                                            className="min-h-11 px-3 py-2 rounded-lg bg-surface-100 dark:bg-surface-accent-800 border border-black/[0.06] dark:border-white/[0.08] flex items-center gap-2 text-sm text-left"
+                                            className="min-h-11 px-3 py-2 rounded-md bg-surface-100 dark:bg-surface-accent-900 border border-black/[0.06] dark:border-white/[0.08] flex items-center gap-2 text-sm text-left"
                                         >
                                             <span className="text-text-disabled dark:text-text-disabled-dark shrink-0">
                                                 <NavIcon path={e.path} id={e.id}/>
@@ -462,7 +441,7 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
                             <button
                                 type="button"
                                 onClick={() => auth.signOut()}
-                                className="min-h-10 px-3 rounded-lg bg-surface-100 dark:bg-surface-accent-800 border border-black/[0.08] dark:border-white/[0.08] text-xs font-medium inline-flex items-center gap-1.5 shrink-0"
+                                className="min-h-10 px-3 rounded-md bg-surface-100 dark:bg-surface-accent-900 border border-black/[0.08] dark:border-white/[0.08] text-xs font-medium inline-flex items-center gap-1.5 shrink-0"
                             >
                                 <LogOut {...ICON_16}/> Sign out
                             </button>
@@ -478,10 +457,10 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
                     onClick={() => setCmdkOpen(false)}
                 >
                     <div
-                        className="cms-sheet-up w-full max-w-lg rounded-xl bg-surface-accent-50 dark:bg-surface-800 border border-black/[0.12] dark:border-white/[0.14] shadow-2xl overflow-hidden"
+                        className="cms-sheet-up w-full max-w-lg rounded-lg bg-surface-accent-50 dark:bg-surface-800 border border-black/[0.12] dark:border-white/[0.14] shadow-2xl overflow-hidden"
                         onClick={e => e.stopPropagation()}
                     >
-                        <div className="h-12 px-4 border-b border-black/[0.08] dark:border-white/[0.08] flex items-center gap-2.5">
+                        <div className="h-11 px-3.5 border-b border-black/[0.08] dark:border-white/[0.08] flex items-center gap-2.5">
                             <span className="text-text-disabled dark:text-text-disabled-dark">
                                 <Search {...ICON_16}/>
                             </span>
@@ -504,11 +483,11 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
                                 placeholder="Jump to a section or collection"
                                 className="flex-1 bg-transparent text-sm outline-none placeholder:text-text-disabled dark:placeholder:text-text-disabled-dark"
                             />
-                            <kbd className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-surface-100 dark:bg-surface-accent-800 text-text-disabled dark:text-text-disabled-dark">
+                            <kbd className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-surface-100 dark:bg-surface-accent-800 text-text-disabled dark:text-text-disabled-dark">
                                 ESC
                             </kbd>
                         </div>
-                        <div className="max-h-80 overflow-y-auto p-2 flex flex-col gap-0.5">
+                        <div className="max-h-80 overflow-y-auto p-1.5 flex flex-col gap-0.5">
                             {filteredCmdk.length === 0 ? (
                                 <div className="py-6 text-center text-sm text-text-disabled dark:text-text-disabled-dark">
                                     No matching sections
@@ -520,9 +499,9 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
                                         type="button"
                                         onClick={() => go(entry.url)}
                                         onMouseEnter={() => setCmdkIndex(idx)}
-                                        className={`h-10 px-3 rounded-lg flex items-center justify-between gap-3 text-sm text-left transition-colors ${
+                                        className={`h-9 px-2.5 rounded-md flex items-center justify-between gap-3 text-sm text-left transition-colors ${
                                             idx === cmdkIndex
-                                                ? "bg-surface-100 dark:bg-surface-accent-800 text-text-primary dark:text-text-primary-dark"
+                                                ? "bg-surface-accent-200 dark:bg-surface-accent-800 text-text-primary dark:text-text-primary-dark"
                                                 : "text-text-secondary dark:text-text-secondary-dark"
                                         }`}
                                     >
