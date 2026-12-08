@@ -4,6 +4,12 @@
 export const SITE = "https://admin-stmarychicago.web.app";
 export const MCP_URL = `${SITE}/mcp`;
 
+/** The public website (App Hosting's own address, as the CMS uses for refreshes). */
+export const WEBSITE_URL = "https://stmary-website--stmary-website.us-east4.hosted.app";
+
+/** The project's web API key, as in cms/src/firebase_config.ts. Not a secret. */
+export const WEB_API_KEY = "AIzaSyD5YjXdKk4x99hW36gP-lfE3may8xkvdyA";
+
 /**
  * The only places a sign-in may send its code back to: Claude's and Grok's connector
  * callbacks (Grok Bot's goes through Cursor). A client asking for any other redirect is refused at registration, so an
@@ -35,5 +41,6 @@ export const COL = {
     requests: "mcpAuthRequests",
     codes: "mcpCodes",
     tokens: "mcpTokens",
+    grants: "mcpGrants",
     audit: "mcpAudit"
 } as const;
