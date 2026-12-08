@@ -1,16 +1,19 @@
 /**
  * Families on a map, and the families near a chosen one.
  *
- * The map is Leaflet with OpenStreetMap's standard tiles: free, no key. Per
- * the OSM tile usage policy (https://operations.osmfoundation.org/policies/tiles/)
- * we show the attribution, use the plain tile.openstreetmap.org URL, don't
- * prefetch or bulk-download tiles, and stop at zoom 19. A parish's handful of
- * users is well within it; if use ever grows, switch to a paid or self-hosted
- * tile server.
+ * The map is MapLibre GL with OpenFreeMap's "positron" style: vector maps, so
+ * zooming is smooth and labels stay sharp. OpenFreeMap is free with no key or
+ * account (https://openfreemap.org); the attribution stays on the map. Nearby
+ * homes are grouped into numbered clusters that split apart as you zoom in.
  */
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import L from "leaflet";
-import "leaflet/dist/leaflet.css";
+import * as maplibregl from "maplibre-gl";
+import type { GeoJSONSource } from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+// MapLibre works out its worker's address at run time, which Vite can't see,
+// so the file would be missing from the build. Hand Vite's copy to MapLibre.
+import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
+import { FamilyPicker } from "./FamilyPicker";
 import type { Household } from "../types";
 import { COLLECTIONS } from "../types";
 import { hasLocation, nearby, onMap, placeOf, zipCenter, zipLL } from "../geo";
@@ -19,9 +22,16 @@ import { livingIds } from "../sublists";
 import { patchHousehold, saveSublist, useLive, useMe } from "./data";
 import { Btn, Empty, inputClass, Note, Page, Panel, phoneFull, StackLabel, stackOnSmall, tap, useRun } from "./ui";
 
-const TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
-const ATTRIBUTION = "&copy; <a href=\"https://www.openstreetmap.org/copyright\" target=\"_blank\" rel=\"noopener\">OpenStreetMap</a> contributors";
-const START: L.LatLngTuple = [42.0, -88.05];
+const STYLE = "https://tiles.openfreemap.org/styles/positron";
+const START: [number, number] = [-88.05, 42.0]; // [lng, lat], around Palatine
+const ACCENT = "#8a1c1c";
+const MILES = [1, 2, 4, 8, 15];
+maplibregl.setWorkerUrl(workerUrl);
+
+/** MapLibre needs WebGL2; nearly every current browser has it, but not all. */
+const canDrawMap = () => {
+    try { return !!document.createElement("canvas").getContext("webgl2"); } catch { return false; }
+};
 
 export function MapView({ clergy }: { clergy: boolean }) {
     const households = useLive<Household>(COLLECTIONS.households);
@@ -76,52 +86,107 @@ function FamilyMap({ placed, onNearby }: {
     placed: { h: Household; at: ReturnType<typeof placeOf> }[]; onNearby: (hid: string) => void;
 }) {
     const el = useRef<HTMLDivElement>(null);
-    const map = useRef<L.Map | null>(null);
-    const layer = useRef<L.LayerGroup | null>(null);
+    const map = useRef<maplibregl.Map | null>(null);
+    const ready = useRef(false);
     const fitted = useRef(false);
+    const byId = useRef(new Map<string, Household>());
     const nearbyRef = useRef(onNearby);
     nearbyRef.current = onNearby;
 
-    useEffect(() => {
-        if (!el.current) return;
-        const m = L.map(el.current, { center: START, zoom: 10 });
-        L.tileLayer(TILES, { maxZoom: 19, attribution: ATTRIBUTION }).addTo(m);
-        layer.current = L.layerGroup().addTo(m);
-        map.current = m;
-        return () => { m.remove(); map.current = null; layer.current = null; fitted.current = false; };
-    }, []);
-
-    useEffect(() => {
-        const m = map.current, g = layer.current;
-        if (!m || !g) return;
-        g.clearLayers();
-        const pts: L.LatLngTuple[] = [];
-        for (const { h, at } of placed) {
-            if (!at) continue;
-            pts.push([at.lat, at.lng]);
-            const ps = (h.people || []).filter(live);
-            const box = document.createElement("div");
-            box.innerHTML = "<b>" + esc(famName(h)) + " family</b><br>" + esc(addr(h) || "No street address")
-                + (at.approx ? "<br><i>Placed by ZIP code only</i>" : "")
-                + "<br>" + esc(ps.map(p => p.first).join(", ")) + "<br>";
-            const b = document.createElement("button");
-            b.textContent = "Show nearby families";
-            b.style.textDecoration = "underline";
-            b.onclick = () => { nearbyRef.current(h.id); document.getElementById("nearby")?.scrollIntoView({ behavior: "smooth" }); };
-            box.appendChild(b);
-            L.circleMarker([at.lat, at.lng], {
-                radius: 7, color: "#8a1c1c", weight: 2, fillColor: "#8a1c1c", fillOpacity: at.approx ? 0 : 0.8,
-                dashArray: at.approx ? "3" : undefined
-            }).bindPopup(box).bindTooltip(famName(h)).addTo(g);
-        }
-        if (!fitted.current && pts.length) {
-            m.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: 13 });
-            fitted.current = true;
-        }
+    const data = useMemo(() => {
+        byId.current = new Map(placed.map(x => [x.h.id, x.h]));
+        return {
+            type: "FeatureCollection" as const,
+            features: placed.filter(x => x.at).map(({ h, at }) => ({
+                type: "Feature" as const,
+                geometry: { type: "Point" as const, coordinates: [at!.lng, at!.lat] as [number, number] },
+                properties: { hid: h.id, name: famName(h), approx: at!.approx ? 1 : 0 }
+            }))
+        };
     }, [placed]);
 
-    return <div ref={el} className="w-full rounded-lg overflow-hidden border border-surface-200 dark:border-surface-700 relative z-0 isolate"
-                style={{ height: 520 }} role="region" aria-label="Map of parish households"/>;
+    const [drawable] = useState(canDrawMap);
+
+    useEffect(() => {
+        if (!el.current || !drawable) return;
+        const m = new maplibregl.Map({ container: el.current, style: STYLE, center: START, zoom: 9, attributionControl: { compact: true } });
+        m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+        m.addControl(new maplibregl.FullscreenControl(), "top-right");
+        m.on("load", () => {
+            m.addSource("families", { type: "geojson", data: { type: "FeatureCollection", features: [] }, cluster: true, clusterRadius: 40, clusterMaxZoom: 14 });
+            m.addLayer({ id: "clusters", type: "circle", source: "families", filter: ["has", "point_count"],
+                paint: { "circle-color": ACCENT, "circle-opacity": 0.85, "circle-stroke-color": "#fff", "circle-stroke-width": 2,
+                    "circle-radius": ["step", ["get", "point_count"], 14, 10, 18, 50, 24] } });
+            m.addLayer({ id: "cluster-count", type: "symbol", source: "families", filter: ["has", "point_count"],
+                layout: { "text-field": ["get", "point_count_abbreviated"], "text-font": ["Noto Sans Bold"], "text-size": 12 },
+                paint: { "text-color": "#fff" } });
+            m.addLayer({ id: "homes", type: "circle", source: "families", filter: ["!", ["has", "point_count"]],
+                paint: { "circle-radius": 7, "circle-color": ACCENT, "circle-opacity": ["case", ["==", ["get", "approx"], 1], 0, 0.9],
+                    "circle-stroke-color": ["case", ["==", ["get", "approx"], 1], ACCENT, "#fff"], "circle-stroke-width": 2 } });
+
+            m.on("click", "clusters", async e => {
+                const f = e.features?.[0];
+                if (!f) return;
+                const zoom = await (m.getSource("families") as GeoJSONSource).getClusterExpansionZoom(f.properties.cluster_id);
+                m.easeTo({ center: (f.geometry as GeoJSON.Point).coordinates as [number, number], zoom });
+            });
+            m.on("click", "homes", e => {
+                const f = e.features?.[0];
+                const h = f && byId.current.get(f.properties.hid);
+                if (!f || !h) return;
+                new maplibregl.Popup({ offset: 10, maxWidth: "280px" })
+                    .setLngLat((f.geometry as GeoJSON.Point).coordinates as [number, number])
+                    .setDOMContent(popup(h, f.properties.approx === 1, hid => nearbyRef.current(hid)))
+                    .addTo(m);
+            });
+            for (const layer of ["clusters", "homes"]) {
+                m.on("mouseenter", layer, () => { m.getCanvas().style.cursor = "pointer"; });
+                m.on("mouseleave", layer, () => { m.getCanvas().style.cursor = ""; });
+            }
+            ready.current = true;
+            show(m, latest.current);
+        });
+        map.current = m;
+        return () => { m.remove(); map.current = null; ready.current = false; fitted.current = false; };
+    }, [drawable]);
+
+    // The newest families, shown as soon as the map has loaded (or right away after).
+    const latest = useRef(data);
+    function show(m: maplibregl.Map, d: typeof data) {
+        (m.getSource("families") as GeoJSONSource | undefined)?.setData(d);
+        const pts = d.features.map(f => f.geometry.coordinates);
+        if (!fitted.current && pts.length) {
+            const b = new maplibregl.LngLatBounds(pts[0], pts[0]);
+            pts.forEach(p => b.extend(p));
+            m.fitBounds(b, { padding: 40, maxZoom: 13, duration: 0 });
+            fitted.current = true;
+        }
+    }
+    useEffect(() => {
+        latest.current = data;
+        if (map.current && ready.current) show(map.current, data);
+    }, [data]);
+
+    if (!drawable) return <Empty>This browser can’t draw the map (it needs WebGL2, which may be turned off). Nearby families below still works.</Empty>;
+    return <div ref={el} className="w-full rounded-lg overflow-hidden border border-surface-200 dark:border-surface-700 relative z-0 isolate h-[420px] sm:h-[560px]"
+                role="region" aria-label="Map of parish households"/>;
+}
+
+/** The card shown when a home is tapped. */
+function popup(h: Household, approx: boolean, showNearby: (hid: string) => void): HTMLElement {
+    const box = document.createElement("div");
+    box.className = "text-sm text-surface-900";
+    const people = (h.people || []).filter(live).map(p => p.first).filter(Boolean).join(", ");
+    box.innerHTML = "<div class=\"font-semibold text-base\">" + esc(famName(h)) + " family</div>"
+        + "<div class=\"text-surface-600\">" + esc(addr(h) || "No street address") + "</div>"
+        + (approx ? "<div class=\"text-xs italic text-surface-500\">Placed by ZIP code only</div>" : "")
+        + (people ? "<div class=\"mt-1\">" + esc(people) + "</div>" : "");
+    const b = document.createElement("button");
+    b.textContent = "Show nearby families";
+    b.className = "mt-2 rounded-md bg-[#8a1c1c] px-3 py-1.5 text-xs font-medium text-white " + tap;
+    b.onclick = () => { showNearby(h.id); document.getElementById("nearby")?.scrollIntoView({ behavior: "smooth" }); };
+    box.appendChild(b);
+    return box;
 }
 
 function Nearby({ households, center, setCenter, within, setWithin, clergy }: {
@@ -144,13 +209,14 @@ function Nearby({ households, center, setCenter, within, setWithin, clergy }: {
     return <Panel title={<span id="nearby">Nearby families</span>}>
         <Note>Straight-line distance from a chosen family. Ten minutes by car is roughly 4 miles. Use Directions for the real drive time.</Note>
         <div className="flex flex-wrap gap-2 items-center">
-            <select className={inputClass + " max-w-96 " + phoneFull} value={center} onChange={e => setCenter(e.target.value)} aria-label="Family">
-                <option value="">Choose a family…</option>
-                {families.map(h => <option key={h.id} value={h.id}>{famLabel(h)}</option>)}
-            </select>
-            <label className="text-sm flex items-center gap-1">Within
-                <input className={inputClass + " w-20"} type="number" min="0.5" step="0.5" value={within} onChange={e => setWithin(e.target.value)}/>
-                miles</label>
+            <FamilyPicker families={families} value={center} onChange={setCenter}/>
+            <div className="flex items-center gap-1 text-sm" role="group" aria-label="Distance">
+                <span className="mr-1 text-surface-600">Within</span>
+                {MILES.map(n => <button key={n} type="button" onClick={() => setWithin(String(n))} aria-pressed={mi === n}
+                    className={"rounded-full border px-3 py-1 " + tap + (mi === n
+                        ? " border-[#8a1c1c] bg-[#8a1c1c] text-white"
+                        : " border-surface-300 dark:border-surface-700 hover:bg-surface-100 dark:hover:bg-surface-800")}>{n} mi</button>)}
+            </div>
             {clergy && r && r.near.length > 0 && <Btn ghost onClick={saveAsSublist}>Save as a sublist</Btn>}
         </div>
         {c && r && <>
