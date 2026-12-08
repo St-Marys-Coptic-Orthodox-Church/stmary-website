@@ -15,7 +15,8 @@ export function GET(request: NextRequest) {
   });
 }
 
-// A head's or spouse's changes: address, phones, emails, children.
+// A member's changes: their own details; the account holder also edits the
+// address, people without an account, and adds children (see applyFamilyEdit).
 export function PATCH(request: NextRequest) {
   return memberAction(request, async (member, body) => {
     const family = await updateFamily(memberDb(), member, body);
