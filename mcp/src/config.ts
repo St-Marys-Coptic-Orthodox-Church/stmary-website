@@ -42,5 +42,6 @@ export const COL = {
     codes: "mcpCodes",
     tokens: "mcpTokens",
     grants: "mcpGrants",
+    changes: "mcpChanges",
     audit: "mcpAudit"
 } as const;

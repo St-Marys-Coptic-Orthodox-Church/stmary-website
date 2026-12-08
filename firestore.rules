@@ -773,6 +773,7 @@ service cloud.firestore {
     match /mcpCodes/{id} { allow read, write: if false; }
     match /mcpTokens/{id} { allow read, write: if false; }
     match /mcpGrants/{id} { allow read, write: if false; }
+    match /mcpChanges/{id} { allow read, write: if false; }
     match /mcpAudit/{id} { allow read, write: if false; }
 
     // Everything else: denied.
