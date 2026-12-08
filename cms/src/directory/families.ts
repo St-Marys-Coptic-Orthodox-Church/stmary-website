@@ -3,7 +3,7 @@ import type { EntityCollection, EntityOnPreSaveProps, ViewMode } from "@firecms/
 import type { Role } from "../roles";
 import { DayField } from "./DayField";
 import { addressLine, DAY_PATTERN, emailOf, uid } from "./helpers";
-import { familySummary, famName, isoDay } from "./people";
+import { famName, isoDay } from "./people";
 import { accountsView } from "./AccountsView";
 import { levelsView } from "./LevelsView";
 import { prepareFamilySave } from "./familySave";
@@ -231,6 +231,9 @@ function familiesCollection(role: Role): EntityCollection {
         description: "Every household in the parish directory and the people in it. Archive a family instead of deleting it.",
         icon: "FamilyRestroom",
         group: "Directory",
+        // The Families page (FamiliesView) lists families; this collection is its editor,
+        // still reachable at /c/households.
+        hideFromNavigation: true,
         // Only clergy and admins may delete; the rules refuse servants anyway.
         permissions: { read: true, create: true, edit: true, delete: clergy },
         callbacks: { onPreSave: onFamilyPreSave },
@@ -247,30 +250,9 @@ function familiesCollection(role: Role): EntityCollection {
         defaultSize: "xs",
         inlineEditing: false,
         hideIdFromCollection: true,
-        propertiesOrder: ["familyName", "members", "address", "phone", "email", "people", "archived", "unlisted",
+        propertiesOrder: ["familyName", "address", "people", "archived", "unlisted",
             "street", "city", "state", "zip", "lat", "lng", "geoPrecision", "createdAt", "updatedAt", "updatedBy"],
         additionalFields: [
-            {
-                key: "members",
-                name: "Members",
-                width: 280,
-                dependencies: ["people"],
-                value: ({ entity }) => familySummary(entity.values).members
-            },
-            {
-                key: "phone",
-                name: "Phone",
-                width: 150,
-                dependencies: ["people"],
-                value: ({ entity }) => familySummary(entity.values).phone
-            },
-            {
-                key: "email",
-                name: "Email",
-                width: 230,
-                dependencies: ["people"],
-                value: ({ entity }) => familySummary(entity.values).email
-            },
             {
                 key: "address",
                 name: "Address",
@@ -304,7 +286,7 @@ function familiesCollection(role: Role): EntityCollection {
             people: {
                 name: "People",
                 dataType: "array",
-                // The grid shows Members, Phone and Email instead; the full list is in the form.
+                // Too tall for a table row; the Families page shows the people.
                 hideFromCollection: true,
                 validation: { max: 60 },
                 of: {
