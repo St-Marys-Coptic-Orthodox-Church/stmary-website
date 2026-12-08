@@ -4,12 +4,15 @@ import { z } from "zod";
 import { audit, createAs, idTokenFor, refreshWebsite, updateAs } from "./asUser.js";
 import { CONTENT, describe, prepare, SETTINGS, SITE_TEXT, THEME } from "./fields.js";
 import { searchFamilies, familyDetail } from "./families.js";
+import { changeStatus, listFiles, proposeChange, publishChange, readFile } from "./cmsChanges.js";
 
 // The tools Claude and Grok can call. Reads use the server's own access (every request has
 // already re-checked that the person is an admin). Writes go in as that admin (asUser.ts), so
 // Firestore's rules apply exactly as in the CMS. There is no delete tool, by design.
 
-export type Caller = { email: string; grantId?: string };
+export type Caller = { email: string; grantId?: string; githubToken?: string };
+
+const NO_GITHUB = "CMS code changes aren't set up yet: the server has no GitHub access token.";
 
 /** Website collections the CMS edits (cms/src/collections/content.ts). */
 export const WEBSITE_COLLECTIONS = ["announcements", "events", "sermons", "articles", "pages", "staff", "gallery", "services"] as const;
@@ -236,5 +239,91 @@ export function registerTools(server: McpServer, caller: Caller) {
         await audit({ email, tool: "get_family", query: { id } });
         const family = await familyDetail(id);
         return family ? reply(family) : failure(new Error(`No family with id ${id}`));
+    });
+
+    // ---- CMS look changes: code through a PR, a preview, then live after approval ----
+
+    const github = () => {
+        if (!caller.githubToken) throw new Error(NO_GITHUB);
+        return caller.githubToken;
+    };
+
+    server.registerTool("list_cms_files", {
+        title: "List CMS source files",
+        description: "The CMS's source files (a React + Vite app built on FireCMS, styled with Tailwind) under a folder, from the live version (main). Start with cms/src.",
+        inputSchema: { folder: z.string().regex(/^cms\/src(\/[A-Za-z0-9_\-.\/]*)?$/).default("cms/src") },
+        annotations: { readOnlyHint: true }
+    }, async ({ folder }) => {
+        try {
+            return reply(await listFiles(github(), folder.replace(/\/?$/, "/")));
+        } catch (e) {
+            return failure(e);
+        }
+    });
+
+    server.registerTool("read_cms_file", {
+        title: "Read a CMS source file",
+        description: "The full text of one CMS source file, from the live version (main), or from a proposed change's PR.",
+        inputSchema: {
+            path: z.string().regex(/^cms\/[A-Za-z0-9_\-.\/]+$/),
+            pr: z.number().int().positive().optional().describe("Read the file as changed in this PR")
+        },
+        annotations: { readOnlyHint: true }
+    }, async ({ path, pr }) => {
+        try {
+            const ref = pr ? `refs/pull/${pr}/head` : "main";
+            const text = await readFile(github(), path, ref);
+            return text === null ? failure(new Error(`${path} doesn't exist`)) : reply(text);
+        } catch (e) {
+            return failure(e);
+        }
+    });
+
+    server.registerTool("propose_cms_change", {
+        title: "Propose a change to how the CMS looks or works",
+        description: "Change the CMS's own code (cms/src: React components, FireCMS collection settings, Tailwind/CSS). Give each changed file's complete new content; read it first with read_cms_file. The server opens a GitHub PR and builds a preview (about 3 minutes; then check_cms_change gives the link). Nothing goes live until publish_cms_change. To revise a change after feedback, call this again with its pr number. Limits: only .ts/.tsx/.css under cms/src; sign-in, roles, Firebase config and publishing files are locked; no new network requests, outside links, eval, raw HTML, storage or tokens; no new npm packages.",
+        inputSchema: {
+            title: z.string().min(5).max(100).describe("Short title, e.g. 'Make the families table rows shorter'"),
+            summary: z.string().min(10).max(3000).describe("What changes and why, in plain words"),
+            files: z.array(z.object({ path: z.string(), content: z.string() })).min(1).max(20),
+            pr: z.number().int().positive().optional().describe("Add to an existing proposed change instead of starting a new one")
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
+    }, async (args) => {
+        try {
+            const result = await proposeChange(github(), email, args);
+            await audit({ email, tool: "propose_cms_change", id: String(result.pr), after: { title: args.title, files: args.files.map(f => f.path) } });
+            return reply(result);
+        } catch (e) {
+            return failure(e);
+        }
+    });
+
+    server.registerTool("check_cms_change", {
+        title: "Check a proposed CMS change",
+        description: "Build status of a proposed CMS change and its preview link once built. If a build failed, includes the end of the build log so the change can be fixed with propose_cms_change (same pr).",
+        inputSchema: { pr: z.number().int().positive() },
+        annotations: { readOnlyHint: true }
+    }, async ({ pr }) => {
+        try {
+            return reply(await changeStatus(github(), pr));
+        } catch (e) {
+            return failure(e);
+        }
+    });
+
+    server.registerTool("publish_cms_change", {
+        title: "Publish a CMS change",
+        description: "Merge a proposed CMS change and deploy the CMS live for every admin. Only call this after the admin has looked at the preview link and said in this chat that it should go live. Its preview must have built successfully.",
+        inputSchema: { pr: z.number().int().positive() },
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false }
+    }, async ({ pr }) => {
+        try {
+            const result = await publishChange(github(), email, pr);
+            await audit({ email, tool: "publish_cms_change", id: String(pr), after: result });
+            return reply(result);
+        } catch (e) {
+            return failure(e);
+        }
     });
 }
