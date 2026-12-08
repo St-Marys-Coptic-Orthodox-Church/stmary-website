@@ -32,12 +32,13 @@ export async function isAdminToken(token: string | null | undefined): Promise<bo
 }
 
 // Where the CMS runs. Browsers only send the CMS's requests from these origins.
+// A CMS running on a developer's computer is allowed only outside production.
 const CMS_ORIGINS = new Set([
   "https://stmary-website.web.app",
   "https://stmary-website.firebaseapp.com",
   "https://admin-stmarychicago.web.app",
   "https://admin.stmaryofchicago.org",
-  "http://localhost:5173",
+  ...(process.env.NODE_ENV === "production" ? [] : ["http://localhost:5173", "http://localhost:5175"]),
 ]);
 
 /** CORS headers that let the CMS call one of the website's endpoints. */
