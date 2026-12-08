@@ -12,6 +12,8 @@ import {
     LogOut,
     Moon,
     MoreHorizontal,
+    PanelLeftClose,
+    PanelLeftOpen,
     Plus,
     Search,
     Sun,
@@ -56,7 +58,16 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
     const [cmdkOpen, setCmdkOpen] = useState(false);
     const [cmdkQuery, setCmdkQuery] = useState("");
     const [cmdkIndex, setCmdkIndex] = useState(0);
+    const [expanded, setExpanded] = useState<boolean>(() => {
+        try { return localStorage.getItem("cms.sidebarExpanded") === "1"; } catch { return false; }
+    });
     const cmdkInputRef = useRef<HTMLInputElement>(null);
+
+    const toggleSidebar = () => setExpanded(prev => {
+        const next = !prev;
+        try { localStorage.setItem("cms.sidebarExpanded", next ? "1" : "0"); } catch { /* ignore */ }
+        return next;
+    });
 
     const entries = useMemo<NavigationEntry[]>(
         () => navigation.topLevelNavigation?.navigationEntries ?? [],
@@ -167,28 +178,68 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
 
     return (
         <div className="w-full h-screen flex bg-surface-50 dark:bg-surface-900 text-text-primary dark:text-text-primary-dark overflow-hidden">
-            {/* Desktop 56px Icon Rail */}
-            <aside className="hidden lg:flex w-14 shrink-0 flex-col items-center justify-between py-3 bg-surface-accent-100 dark:bg-surface-950 border-r border-black/[0.08] dark:border-white/[0.08]">
-                <div className="flex flex-col items-center gap-1.5 w-full overflow-y-auto no-scrollbar px-2">
-                    <button
-                        type="button"
-                        onClick={() => go(navigation.homeUrl || "/")}
-                        title="St. Mary Parish Home"
-                        aria-label="St. Mary Parish Home"
-                        className="w-9 h-9 mb-2 rounded-lg flex items-center justify-center text-primary dark:text-[#e88b8b] hover:bg-surface-accent-200 dark:hover:bg-surface-accent-800 transition-colors shrink-0"
-                    >
-                        <ParishMark size={20}/>
-                    </button>
+            {/* Desktop Expandable Icon Rail (56px collapsed / 232px expanded) */}
+            <aside
+                className={`hidden lg:flex shrink-0 flex-col justify-between py-3 bg-surface-accent-100 dark:bg-surface-950 border-r border-black/[0.08] dark:border-white/[0.08] transition-[width] duration-150 ${
+                    expanded ? "w-[232px]" : "w-14"
+                }`}
+            >
+                <div className={`flex flex-col gap-1 w-full overflow-y-auto no-scrollbar ${expanded ? "px-2.5" : "items-center px-2"}`}>
+                    {/* Brand + Expand/Collapse toggle */}
+                    <div className={`flex items-center mb-2 ${expanded ? "justify-between px-1" : "flex-col gap-1.5"}`}>
+                        <button
+                            type="button"
+                            onClick={() => go(navigation.homeUrl || "/")}
+                            title="St. Mary Parish Home"
+                            aria-label="St. Mary Parish Home"
+                            className={`h-9 rounded-lg flex items-center text-primary dark:text-[#e88b8b] hover:bg-surface-accent-200 dark:hover:bg-surface-accent-800 transition-colors shrink-0 ${
+                                expanded ? "gap-2.5 px-1.5 min-w-0" : "w-9 justify-center"
+                            }`}
+                        >
+                            <ParishMark size={20}/>
+                            {expanded && (
+                                <span className="text-[14px] font-semibold text-text-primary dark:text-text-primary-dark truncate">
+                                    St. Mary Parish
+                                </span>
+                            )}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={toggleSidebar}
+                            title={expanded ? "Collapse sidebar" : "Expand sidebar"}
+                            aria-label={expanded ? "Collapse sidebar" : "Expand sidebar"}
+                            className="w-8 h-8 rounded-lg flex items-center justify-center text-text-disabled dark:text-text-disabled-dark hover:bg-surface-accent-200 dark:hover:bg-surface-accent-800 hover:text-text-primary dark:hover:text-text-primary-dark transition-colors shrink-0"
+                        >
+                            {expanded ? <PanelLeftClose {...ICON_16}/> : <PanelLeftOpen {...ICON_16}/>}
+                        </button>
+                    </div>
 
+                    {/* Quick Jump Search */}
                     <button
                         type="button"
                         onClick={() => setCmdkOpen(true)}
                         title="Quick jump (⌘K)"
                         aria-label="Quick jump"
-                        className="w-9 h-9 mb-1 rounded-lg flex items-center justify-center text-text-disabled dark:text-text-disabled-dark hover:bg-surface-accent-200 dark:hover:bg-surface-accent-800 hover:text-text-primary dark:hover:text-text-primary-dark transition-colors shrink-0"
+                        className={`h-9 mb-1 rounded-lg flex items-center text-text-disabled dark:text-text-disabled-dark hover:bg-surface-accent-200 dark:hover:bg-surface-accent-800 hover:text-text-primary dark:hover:text-text-primary-dark transition-colors shrink-0 ${
+                            expanded
+                                ? "w-full justify-between px-2.5 bg-surface-accent-50 dark:bg-surface-800 border border-black/[0.08] dark:border-white/[0.08] text-[13px]"
+                                : "w-9 justify-center"
+                        }`}
                     >
-                        <Search {...ICON_16}/>
+                        <span className="flex items-center gap-2">
+                            <Search {...ICON_16}/>
+                            {expanded && <span>Search</span>}
+                        </span>
+                        {expanded && (
+                            <kbd className="font-mono text-[10px] px-1 py-0.5 rounded bg-surface-100 dark:bg-surface-accent-900">⌘K</kbd>
+                        )}
                     </button>
+
+                    {expanded && dirEntries.length > 0 && (
+                        <div className="px-2 pt-2 pb-1 text-[11px] text-text-disabled dark:text-text-disabled-dark">
+                            Directory
+                        </div>
+                    )}
 
                     {dirEntries.map(entry => {
                         const active = isActive(entry.url);
@@ -197,22 +248,33 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
                                 key={entry.id}
                                 type="button"
                                 onClick={() => go(entry.url)}
-                                title={entry.name}
+                                title={expanded ? undefined : entry.name}
                                 aria-label={entry.name}
-                                className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors shrink-0 ${
+                                className={`h-9 rounded-lg flex items-center transition-colors shrink-0 ${
+                                    expanded ? "w-full gap-2.5 px-2.5 text-[13.5px] text-left" : "w-9 justify-center"
+                                } ${
                                     active
-                                        ? "bg-surface-accent-200 dark:bg-surface-accent-800 text-primary dark:text-[#e88b8b]"
-                                        : "text-text-disabled dark:text-text-disabled-dark hover:bg-surface-accent-200/70 dark:hover:bg-surface-accent-800/70 hover:text-text-primary dark:hover:text-text-primary-dark"
+                                        ? "bg-surface-accent-200 dark:bg-surface-accent-800 text-primary dark:text-[#e88b8b] font-medium"
+                                        : "text-text-secondary dark:text-text-secondary-dark hover:bg-surface-accent-200/70 dark:hover:bg-surface-accent-800/70 hover:text-text-primary dark:hover:text-text-primary-dark"
                                 }`}
                             >
-                                <NavIcon path={entry.path} id={entry.id}/>
+                                <span className={`w-4 h-4 flex items-center justify-center shrink-0 ${active ? "text-primary dark:text-[#e88b8b]" : "text-text-disabled dark:text-text-disabled-dark"}`}>
+                                    <NavIcon path={entry.path} id={entry.id}/>
+                                </span>
+                                {expanded && <span className="truncate text-text-primary dark:text-text-primary-dark">{entry.name}</span>}
                             </button>
                         );
                     })}
 
                     {webEntries.length > 0 && (
                         <>
-                            <div className="w-6 my-1.5 border-t border-black/[0.08] dark:border-white/[0.08] shrink-0"/>
+                            {expanded ? (
+                                <div className="px-2 pt-3 pb-1 text-[11px] text-text-disabled dark:text-text-disabled-dark">
+                                    Website
+                                </div>
+                            ) : (
+                                <div className="w-6 my-1.5 border-t border-black/[0.08] dark:border-white/[0.08] shrink-0"/>
+                            )}
                             {webEntries.map(entry => {
                                 const active = isActive(entry.url);
                                 return (
@@ -220,15 +282,20 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
                                         key={entry.id}
                                         type="button"
                                         onClick={() => go(entry.url)}
-                                        title={entry.name}
+                                        title={expanded ? undefined : entry.name}
                                         aria-label={entry.name}
-                                        className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors shrink-0 ${
+                                        className={`h-9 rounded-lg flex items-center transition-colors shrink-0 ${
+                                            expanded ? "w-full gap-2.5 px-2.5 text-[13.5px] text-left" : "w-9 justify-center"
+                                        } ${
                                             active
-                                                ? "bg-surface-accent-200 dark:bg-surface-accent-800 text-primary dark:text-[#e88b8b]"
-                                                : "text-text-disabled dark:text-text-disabled-dark hover:bg-surface-accent-200/70 dark:hover:bg-surface-accent-800/70 hover:text-text-primary dark:hover:text-text-primary-dark"
+                                                ? "bg-surface-accent-200 dark:bg-surface-accent-800 text-primary dark:text-[#e88b8b] font-medium"
+                                                : "text-text-secondary dark:text-text-secondary-dark hover:bg-surface-accent-200/70 dark:hover:bg-surface-accent-800/70 hover:text-text-primary dark:hover:text-text-primary-dark"
                                         }`}
                                     >
-                                        <NavIcon path={entry.path} id={entry.id}/>
+                                        <span className={`w-4 h-4 flex items-center justify-center shrink-0 ${active ? "text-primary dark:text-[#e88b8b]" : "text-text-disabled dark:text-text-disabled-dark"}`}>
+                                            <NavIcon path={entry.path} id={entry.id}/>
+                                        </span>
+                                        {expanded && <span className="truncate text-text-primary dark:text-text-primary-dark">{entry.name}</span>}
                                     </button>
                                 );
                             })}
@@ -237,32 +304,66 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
                 </div>
 
                 {/* Rail Footer */}
-                <div className="flex flex-col items-center gap-1.5 pt-2 border-t border-black/[0.08] dark:border-white/[0.08] w-full px-2">
-                    <button
-                        type="button"
-                        onClick={toggleTheme}
-                        title={isDark ? "Switch to light mode" : "Switch to dark mode"}
-                        aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-                        className="w-9 h-9 rounded-lg flex items-center justify-center text-text-disabled dark:text-text-disabled-dark hover:bg-surface-accent-200 dark:hover:bg-surface-accent-800 hover:text-text-primary dark:hover:text-text-primary-dark transition-colors"
-                    >
-                        {isDark ? <Sun {...ICON_16}/> : <Moon {...ICON_16}/>}
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => auth.signOut()}
-                        title={`Sign out (${email || displayName})`}
-                        aria-label="Sign out"
-                        className="w-9 h-9 rounded-lg flex items-center justify-center text-text-disabled dark:text-text-disabled-dark hover:bg-surface-accent-200 dark:hover:bg-surface-accent-800 hover:text-text-primary dark:hover:text-text-primary-dark transition-colors"
-                    >
-                        <LogOut {...ICON_16}/>
-                    </button>
-                    <div
-                        title={`${displayName}${email ? ` (${email})` : ""}`}
-                        className="w-8 h-8 rounded-md bg-surface-accent-200 dark:bg-surface-accent-800 border border-black/[0.08] dark:border-white/[0.08] flex items-center justify-center font-mono text-[11px] font-medium text-text-secondary dark:text-text-secondary-dark"
-                    >
-                        {initialsOf(displayName, email)}
+                {expanded ? (
+                    <div className="pt-2.5 px-3 border-t border-black/[0.08] dark:border-white/[0.08] flex items-center justify-between gap-2 w-full">
+                        <div className="flex items-center gap-2 min-w-0">
+                            <div className="w-8 h-8 rounded-md bg-surface-accent-200 dark:bg-surface-accent-800 border border-black/[0.08] dark:border-white/[0.08] flex items-center justify-center font-mono text-[11px] font-medium text-text-secondary dark:text-text-secondary-dark shrink-0">
+                                {initialsOf(displayName, email)}
+                            </div>
+                            <div className="min-w-0">
+                                <div className="text-[12.5px] font-medium leading-tight truncate">{displayName}</div>
+                                <div className="text-[11px] text-text-disabled dark:text-text-disabled-dark truncate">{email}</div>
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                            <button
+                                type="button"
+                                onClick={toggleTheme}
+                                title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+                                aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+                                className="w-8 h-8 rounded-lg flex items-center justify-center text-text-disabled dark:text-text-disabled-dark hover:bg-surface-accent-200 dark:hover:bg-surface-accent-800 hover:text-text-primary dark:hover:text-text-primary-dark transition-colors"
+                            >
+                                {isDark ? <Sun {...ICON_16}/> : <Moon {...ICON_16}/>}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => auth.signOut()}
+                                title="Sign out"
+                                aria-label="Sign out"
+                                className="w-8 h-8 rounded-lg flex items-center justify-center text-text-disabled dark:text-text-disabled-dark hover:bg-surface-accent-200 dark:hover:bg-surface-accent-800 hover:text-text-primary dark:hover:text-text-primary-dark transition-colors"
+                            >
+                                <LogOut {...ICON_16}/>
+                            </button>
+                        </div>
                     </div>
-                </div>
+                ) : (
+                    <div className="flex flex-col items-center gap-1.5 pt-2 border-t border-black/[0.08] dark:border-white/[0.08] w-full px-2">
+                        <button
+                            type="button"
+                            onClick={toggleTheme}
+                            title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+                            aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+                            className="w-9 h-9 rounded-lg flex items-center justify-center text-text-disabled dark:text-text-disabled-dark hover:bg-surface-accent-200 dark:hover:bg-surface-accent-800 hover:text-text-primary dark:hover:text-text-primary-dark transition-colors"
+                        >
+                            {isDark ? <Sun {...ICON_16}/> : <Moon {...ICON_16}/>}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => auth.signOut()}
+                            title={`Sign out (${email || displayName})`}
+                            aria-label="Sign out"
+                            className="w-9 h-9 rounded-lg flex items-center justify-center text-text-disabled dark:text-text-disabled-dark hover:bg-surface-accent-200 dark:hover:bg-surface-accent-800 hover:text-text-primary dark:hover:text-text-primary-dark transition-colors"
+                        >
+                            <LogOut {...ICON_16}/>
+                        </button>
+                        <div
+                            title={`${displayName}${email ? ` (${email})` : ""}`}
+                            className="w-8 h-8 rounded-md bg-surface-accent-200 dark:bg-surface-accent-800 border border-black/[0.08] dark:border-white/[0.08] flex items-center justify-center font-mono text-[11px] font-medium text-text-secondary dark:text-text-secondary-dark"
+                        >
+                            {initialsOf(displayName, email)}
+                        </div>
+                    </div>
+                )}
             </aside>
 
             {/* Main Column */}
