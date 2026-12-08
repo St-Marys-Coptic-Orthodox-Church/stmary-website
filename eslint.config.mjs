@@ -14,6 +14,7 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // The FireCMS admin app has its own toolchain.
     "cms/**",
+    "mcp/**",
   ]),
 ]);
 
