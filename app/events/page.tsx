@@ -26,7 +26,11 @@ export default async function EventsPage() {
                 {e.title}
               </h2>
               <p className="mt-1 text-sm text-ink-2">
-                {e.isRecurring && e.recurringPattern ? e.recurringPattern : `${when.full}, ${when.time}`}
+                {e.isRecurring && e.recurringPattern
+                  ? e.recurringPattern
+                  : when.time === "12:00 AM" // midnight means a date-only event (many imported from the old site)
+                    ? when.full
+                    : `${when.full}, ${when.time}`}
                 {e.location ? ` · ${e.location}` : ""}
               </p>
               {e.body && (
