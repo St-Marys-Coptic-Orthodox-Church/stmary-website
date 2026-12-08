@@ -5,7 +5,21 @@
  */
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigationController, useSideEntityController } from "@firecms/core";
-import { ChevronLeft, LayoutGrid, List, Phone, Plus, Route, SquareArrowOutUpRight } from "lucide-react";
+import {
+    Check,
+    ChevronDown,
+    ChevronLeft,
+    ChevronRight,
+    FileText,
+    Heart,
+    LayoutGrid,
+    List,
+    Phone,
+    Plus,
+    Route,
+    SquareArrowOutUpRight,
+    Users,
+} from "lucide-react";
 import { COLLECTIONS, VISIT_TYPES, type Household, type VisitType } from "./types";
 import { addr, famName, headOf, isoDay, live, PARISHES, parishMatch } from "./people";
 import { patchHousehold, useLive, useMe } from "./tools/data";
@@ -55,6 +69,7 @@ export function FamiliesConsoleView({ clergy }: { clergy: boolean }) {
     const [parish, setParish] = useState("");
     const [selectedId, setSelectedId] = useState<string>("");
     const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
+    const [sectionPickerOpen, setSectionPickerOpen] = useState(false);
 
     // Inline address form state
     const [street, setStreet] = useState("");
@@ -146,6 +161,42 @@ export function FamiliesConsoleView({ clergy }: { clergy: boolean }) {
     const phone = selected ? primaryPhone(selected) : "";
     const email = selected ? primaryEmail(selected) : "";
     const livingMembers = selected ? (selected.people || []).filter(live) : [];
+
+    const sections = useMemo(() => {
+        const list: { id: DetailTab; label: string; sub: string; icon: React.ReactNode }[] = [
+            {
+                id: "edit",
+                label: "Family & address",
+                sub: `${livingMembers.length} ${livingMembers.length === 1 ? "member" : "members"} · ${selected?.city || selected?.zip || "No town"}`,
+                icon: <Users size={15} strokeWidth={1.6}/>,
+            },
+        ];
+        if (clergy) {
+            list.push({
+                id: "visits",
+                label: "Pastoral visits",
+                sub: "Log home, phone, or hospital visit",
+                icon: <Heart size={15} strokeWidth={1.6}/>,
+            });
+        }
+        list.push({
+            id: "summary",
+            label: "Summary",
+            sub: `${phone || "No phone"} · ${selected ? householdParish(selected) : ""}`,
+            icon: <FileText size={15} strokeWidth={1.6}/>,
+        });
+        return list;
+    }, [clergy, livingMembers.length, selected, phone]);
+
+    const currentSectionIndex = Math.max(0, sections.findIndex(s => s.id === detailTab));
+    const currentSection = sections[currentSectionIndex] || sections[0];
+    const stepSection = (delta: number) => {
+        const next = sections[currentSectionIndex + delta];
+        if (next) {
+            setDetailTab(next.id);
+            setSectionPickerOpen(false);
+        }
+    };
 
     return (
         <div className="w-full h-full flex overflow-hidden relative bg-surface-50 dark:bg-surface-900">
@@ -292,23 +343,32 @@ export function FamiliesConsoleView({ clergy }: { clergy: boolean }) {
             </div>
 
             {/* Detail / Editor Column */}
-            <div className={`${mobileDetailOpen ? "flex fixed inset-0 z-40 lg:static" : "hidden lg:flex"} flex-1 min-w-0 flex-col h-full bg-surface-50 dark:bg-surface-900 overflow-hidden`}>
+            <div className={`${mobileDetailOpen ? "flex fixed inset-0 z-40 lg:static" : "hidden lg:flex"} flex-1 min-w-0 flex-col h-full bg-surface-50 dark:bg-surface-900 overflow-hidden relative`}>
                 {selected ? (
                     <>
                         {/* Detail Header */}
-                        <div className="px-4 lg:px-6 pt-4 bg-surface-accent-50 dark:bg-surface-800 border-b border-black/[0.08] dark:border-white/[0.08] shrink-0">
+                        <div className="relative z-30 px-4 lg:px-6 pt-3.5 pb-3 lg:pb-0 bg-surface-accent-50 dark:bg-surface-800 border-b border-black/[0.08] dark:border-white/[0.08] shrink-0">
                             <div className="flex items-center justify-between gap-3">
                                 <div className="flex items-center gap-2 min-w-0">
                                     <button
                                         type="button"
-                                        onClick={() => setMobileDetailOpen(false)}
+                                        onClick={() => { setMobileDetailOpen(false); setSectionPickerOpen(false); }}
                                         aria-label="Back to families"
                                         className="lg:hidden w-8 h-8 rounded-md border border-black/[0.1] dark:border-white/[0.1] flex items-center justify-center shrink-0"
                                     >
                                         <ChevronLeft size={16} strokeWidth={1.6}/>
                                     </button>
                                     <div className="min-w-0">
-                                        <h1 className="text-lg font-semibold leading-tight truncate">{famName(selected)} family</h1>
+                                        <div className="flex items-center gap-2">
+                                            <h1 className="text-[17px] lg:text-lg font-semibold leading-tight truncate">{famName(selected)} family</h1>
+                                            <span className={`inline-flex items-center h-5 px-1.5 rounded text-[11px] font-medium shrink-0 ${
+                                                dirty
+                                                    ? "bg-amber-500/15 text-amber-600 dark:text-amber-300"
+                                                    : "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400"
+                                            }`}>
+                                                {dirty ? "Unsaved" : "Saved"}
+                                            </span>
+                                        </div>
                                         <div className="text-xs text-text-secondary dark:text-text-secondary-dark truncate">
                                             {livingMembers.map(m => m.first).filter(Boolean).join(", ") || "No living members"} · {householdParish(selected)}
                                         </div>
@@ -318,7 +378,7 @@ export function FamiliesConsoleView({ clergy }: { clergy: boolean }) {
                                     {phone && (
                                         <a
                                             href={`tel:${phone}`}
-                                            className="h-8 px-2.5 rounded-md bg-surface-100 dark:bg-surface-accent-900 border border-black/[0.08] dark:border-white/[0.08] text-xs font-medium inline-flex items-center gap-1.5"
+                                            className="hidden lg:inline-flex h-8 px-2.5 rounded-md bg-surface-100 dark:bg-surface-accent-900 border border-black/[0.08] dark:border-white/[0.08] text-xs font-medium items-center gap-1.5"
                                         >
                                             <Phone size={13} strokeWidth={1.6}/> Call
                                         </a>
@@ -328,7 +388,7 @@ export function FamiliesConsoleView({ clergy }: { clergy: boolean }) {
                                             href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(addr(selected))}`}
                                             target="_blank"
                                             rel="noopener noreferrer"
-                                            className="h-8 px-2.5 rounded-md bg-surface-100 dark:bg-surface-accent-900 border border-black/[0.08] dark:border-white/[0.08] text-xs font-medium inline-flex items-center gap-1.5"
+                                            className="hidden lg:inline-flex h-8 px-2.5 rounded-md bg-surface-100 dark:bg-surface-accent-900 border border-black/[0.08] dark:border-white/[0.08] text-xs font-medium items-center gap-1.5"
                                         >
                                             <Route size={13} strokeWidth={1.6}/> Route
                                         </a>
@@ -345,44 +405,112 @@ export function FamiliesConsoleView({ clergy }: { clergy: boolean }) {
                                 </div>
                             </div>
 
-                            <div className="flex gap-1 mt-3">
+                            {/* Mobile Top-Anchored Section Picker + Prev/Next Stepper (no horizontal tab scroll) */}
+                            <div className="lg:hidden mt-3 flex items-center gap-1.5">
                                 <button
                                     type="button"
-                                    onClick={() => setDetailTab("edit")}
-                                    className={`h-8 px-3 text-[13px] border-b-2 transition-colors ${
-                                        detailTab === "edit"
-                                            ? "border-primary text-primary dark:text-[#e88b8b] font-medium"
-                                            : "border-transparent text-text-secondary dark:text-text-secondary-dark hover:text-text-primary dark:hover:text-text-primary-dark"
-                                    }`}
+                                    onClick={() => setSectionPickerOpen(v => !v)}
+                                    className="flex-1 h-10 px-3 rounded-lg bg-surface-100 dark:bg-surface-accent-900 border border-black/[0.12] dark:border-white/[0.14] flex items-center justify-between gap-2 text-left"
                                 >
-                                    Edit fields
+                                    <span className="flex items-center gap-2 min-w-0">
+                                        <span className="text-primary dark:text-[#e88b8b] shrink-0">{currentSection.icon}</span>
+                                        <span className="font-medium text-[13.5px] truncate">{currentSection.label}</span>
+                                        <span className="font-mono text-[11px] text-text-disabled dark:text-text-disabled-dark cms-tabular">
+                                            {currentSectionIndex + 1}/{sections.length}
+                                        </span>
+                                    </span>
+                                    <ChevronDown
+                                        size={16}
+                                        strokeWidth={1.6}
+                                        className={`text-text-disabled dark:text-text-disabled-dark transition-transform duration-150 ${sectionPickerOpen ? "rotate-180" : ""}`}
+                                    />
                                 </button>
-                                {clergy && (
+                                <div className="flex rounded-lg overflow-hidden border border-black/[0.12] dark:border-white/[0.14] bg-surface-100 dark:bg-surface-accent-900">
                                     <button
                                         type="button"
-                                        onClick={() => setDetailTab("visits")}
+                                        disabled={currentSectionIndex <= 0}
+                                        onClick={() => stepSection(-1)}
+                                        aria-label="Previous section"
+                                        className="w-9 h-10 flex items-center justify-center border-r border-black/[0.08] dark:border-white/[0.08] disabled:opacity-35"
+                                    >
+                                        <ChevronLeft size={15} strokeWidth={1.6}/>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={currentSectionIndex >= sections.length - 1}
+                                        onClick={() => stepSection(1)}
+                                        aria-label="Next section"
+                                        className="w-9 h-10 flex items-center justify-center disabled:opacity-35"
+                                    >
+                                        <ChevronRight size={15} strokeWidth={1.6}/>
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Desktop Underline Tabs */}
+                            <div className="hidden lg:flex gap-1 mt-3">
+                                {sections.map(s => (
+                                    <button
+                                        key={s.id}
+                                        type="button"
+                                        onClick={() => setDetailTab(s.id)}
                                         className={`h-8 px-3 text-[13px] border-b-2 transition-colors ${
-                                            detailTab === "visits"
+                                            detailTab === s.id
                                                 ? "border-primary text-primary dark:text-[#e88b8b] font-medium"
                                                 : "border-transparent text-text-secondary dark:text-text-secondary-dark hover:text-text-primary dark:hover:text-text-primary-dark"
                                         }`}
                                     >
-                                        Log visit
+                                        {s.label}
                                     </button>
-                                )}
-                                <button
-                                    type="button"
-                                    onClick={() => setDetailTab("summary")}
-                                    className={`h-8 px-3 text-[13px] border-b-2 transition-colors ${
-                                        detailTab === "summary"
-                                            ? "border-primary text-primary dark:text-[#e88b8b] font-medium"
-                                            : "border-transparent text-text-secondary dark:text-text-secondary-dark hover:text-text-primary dark:hover:text-text-primary-dark"
-                                    }`}
-                                >
-                                    Summary
-                                </button>
+                                ))}
                             </div>
                         </div>
+
+                        {/* Top-Anchored Dropdown Sheet for Mobile Section Picker */}
+                        {sectionPickerOpen && (
+                            <div className="lg:hidden absolute inset-x-0 top-[116px] bottom-0 z-20">
+                                <div
+                                    className="absolute inset-0 bg-black/45"
+                                    onClick={() => setSectionPickerOpen(false)}
+                                />
+                                <div className="cms-drop-down relative z-10 bg-surface-accent-50 dark:bg-surface-800 border-b border-black/[0.14] dark:border-white/[0.14] rounded-b-2xl p-3 shadow-2xl flex flex-col gap-1">
+                                    {sections.map(s => {
+                                        const isCur = s.id === detailTab;
+                                        return (
+                                            <button
+                                                key={s.id}
+                                                type="button"
+                                                onClick={() => { setDetailTab(s.id); setSectionPickerOpen(false); }}
+                                                className={`px-3 py-2.5 rounded-lg flex items-center justify-between gap-3 text-left transition-colors ${
+                                                    isCur
+                                                        ? "bg-primary/10 dark:bg-primary/20"
+                                                        : "hover:bg-surface-100 dark:hover:bg-surface-accent-900"
+                                                }`}
+                                            >
+                                                <div className="flex items-center gap-3 min-w-0">
+                                                    <span className={isCur ? "text-primary dark:text-[#e88b8b]" : "text-text-disabled dark:text-text-disabled-dark"}>
+                                                        {s.icon}
+                                                    </span>
+                                                    <div className="min-w-0">
+                                                        <div className={`text-sm truncate ${isCur ? "font-semibold text-primary dark:text-[#e88b8b]" : "font-medium"}`}>
+                                                            {s.label}
+                                                        </div>
+                                                        <div className="text-xs text-text-disabled dark:text-text-disabled-dark truncate">
+                                                            {s.sub}
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                                {isCur && (
+                                                    <span className="text-primary dark:text-[#e88b8b] shrink-0">
+                                                        <Check size={16} strokeWidth={2}/>
+                                                    </span>
+                                                )}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
 
                         {/* Detail Scroll Body */}
                         <div className="flex-1 overflow-y-auto p-4 lg:p-6">
@@ -543,16 +671,15 @@ export function FamiliesConsoleView({ clergy }: { clergy: boolean }) {
                             </div>
                         </div>
 
-                        {/* Sticky Save Bar on Edit tab */}
-                        {detailTab === "edit" && (
-                            <div className="px-4 lg:px-6 py-3 bg-surface-accent-50 dark:bg-surface-800 border-t border-black/[0.08] dark:border-white/[0.08] flex items-center justify-between gap-3 shrink-0">
-                                <span className="text-xs text-text-disabled dark:text-text-disabled-dark">
-                                    {dirty ? "Unsaved address changes" : "Writes directly to Firestore"}
+                        {/* Context-Aware Sticky Footer */}
+                        {dirty ? (
+                            <div className="px-4 lg:px-6 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-surface-accent-50 dark:bg-surface-800 border-t border-black/[0.08] dark:border-white/[0.08] flex items-center justify-between gap-3 shrink-0">
+                                <span className="hidden sm:inline text-xs text-text-disabled dark:text-text-disabled-dark">
+                                    Unsaved address changes
                                 </span>
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-2 w-full sm:w-auto">
                                     <button
                                         type="button"
-                                        disabled={!dirty}
                                         onClick={() => {
                                             setStreet(selected.street || "");
                                             setCity(selected.city || "");
@@ -560,19 +687,48 @@ export function FamiliesConsoleView({ clergy }: { clergy: boolean }) {
                                             setZip(selected.zip || "");
                                             setDirty(false);
                                         }}
-                                        className="h-8 px-3 rounded-md bg-surface-100 dark:bg-surface-accent-900 border border-black/[0.08] dark:border-white/[0.08] text-xs font-medium disabled:opacity-40"
+                                        className="h-10 lg:h-8 px-3 rounded-lg lg:rounded-md bg-surface-100 dark:bg-surface-accent-900 border border-black/[0.08] dark:border-white/[0.08] text-xs font-medium"
                                     >
                                         Discard
                                     </button>
                                     <button
                                         type="button"
-                                        disabled={!dirty}
                                         onClick={saveAddress}
-                                        className="h-8 px-3.5 rounded-md bg-primary hover:bg-primary-light text-white text-xs font-medium disabled:opacity-40"
+                                        className="flex-1 sm:flex-none h-10 lg:h-8 px-4 rounded-lg lg:rounded-md bg-primary hover:bg-primary-light text-white text-xs font-medium"
                                     >
                                         Save address
                                     </button>
                                 </div>
+                            </div>
+                        ) : (
+                            <div className="lg:hidden px-4 py-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-surface-accent-50 dark:bg-surface-800 border-t border-black/[0.08] dark:border-white/[0.08] flex items-center gap-2 shrink-0">
+                                {phone && (
+                                    <a
+                                        href={`tel:${phone}`}
+                                        className="flex-1 h-10 rounded-lg bg-surface-100 dark:bg-surface-accent-900 border border-black/[0.08] dark:border-white/[0.08] text-xs font-medium inline-flex items-center justify-center gap-1.5"
+                                    >
+                                        <Phone size={14} strokeWidth={1.6}/> Call
+                                    </a>
+                                )}
+                                {addr(selected) && (
+                                    <a
+                                        href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(addr(selected))}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="flex-1 h-10 rounded-lg bg-surface-100 dark:bg-surface-accent-900 border border-black/[0.08] dark:border-white/[0.08] text-xs font-medium inline-flex items-center justify-center gap-1.5"
+                                    >
+                                        <Route size={14} strokeWidth={1.6}/> Route
+                                    </a>
+                                )}
+                                {clergy && detailTab !== "visits" && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setDetailTab("visits")}
+                                        className="flex-1 h-10 rounded-lg bg-primary text-white text-xs font-medium inline-flex items-center justify-center gap-1.5"
+                                    >
+                                        <Heart size={14} strokeWidth={1.6}/> Log visit
+                                    </button>
+                                )}
                             </div>
                         )}
                     </>
