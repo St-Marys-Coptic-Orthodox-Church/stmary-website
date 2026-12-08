@@ -96,10 +96,8 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
     // Mobile bottom bar picks up to 4 primary destinations + "More"
     const mobileTabs = useMemo(() => {
         const picks: { id: string; label: string; url: string; path: string }[] = [];
-        const consoleFamilies = dirEntries.find(e => e.path === "directory/families");
         const households = dirEntries.find(e => e.path === COLLECTIONS.households);
-        const famTarget = consoleFamilies || households;
-        if (famTarget) picks.push({ id: famTarget.id, label: "Families", url: famTarget.url, path: famTarget.path });
+        if (households) picks.push({ id: households.id, label: "Families", url: households.url, path: households.path });
 
         const dashboard = dirEntries.find(e => e.path.includes("dashboard"));
         if (dashboard) {
@@ -394,7 +392,8 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
                         >
                             {isDark ? <Sun size={15} strokeWidth={1.5}/> : <Moon size={15} strokeWidth={1.5}/>}
                         </button>
-                        {householdsEntry && (
+                        {/* The Families grid has its own Add Family button. */}
+                        {householdsEntry && currentEntry?.path !== householdsEntry.path && (
                             <button
                                 type="button"
                                 onClick={openNewFamily}

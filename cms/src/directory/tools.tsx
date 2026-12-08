@@ -3,7 +3,6 @@ import type { CMSView } from "@firecms/core";
 import type { Role } from "../roles";
 import { canSeePastoral } from "../roles";
 import { DataView } from "./tools/DataView";
-import { FamiliesConsoleView } from "./FamiliesConsoleView";
 import { HealthView } from "./tools/HealthView";
 import { IntakeView } from "./tools/IntakeView";
 import { MapView } from "./tools/MapView";
@@ -19,13 +18,6 @@ const GROUP = "Directory";
 export function toolViews(role: Role): CMSView[] {
     const clergy = canSeePastoral(role);
     const views: CMSView[] = [{
-        path: "directory/families",
-        name: "Directory console",
-        description: "Master-detail family cards, quick edit, and visit logging",
-        icon: "groups",
-        group: GROUP,
-        view: <FamiliesConsoleView clergy={clergy}/>
-    }, {
         path: "directory/health",
         name: "Data Health",
         description: "Missing, duplicate and questionable information",

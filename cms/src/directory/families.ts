@@ -3,7 +3,7 @@ import type { EntityCollection, EntityOnPreSaveProps, ViewMode } from "@firecms/
 import type { Role } from "../roles";
 import { DayField } from "./DayField";
 import { addressLine, DAY_PATTERN, emailOf, uid } from "./helpers";
-import { famName, isoDay } from "./people";
+import { familySummary, famName, isoDay } from "./people";
 import { accountsView } from "./AccountsView";
 import { levelsView } from "./LevelsView";
 import { prepareFamilySave } from "./familySave";
@@ -242,9 +242,35 @@ function familiesCollection(role: Role): EntityCollection {
         // Search finds a family by anyone's name in it (see familySearch.ts).
         textSearchEnabled: true,
         defaultViewMode: smallScreenViewMode(),
-        propertiesOrder: ["familyName", "address", "people", "archived", "unlisted",
+        // Compact rows; click a row to open the family. No editing inside cells, so a stray
+        // click can't archive a family or change a name.
+        defaultSize: "xs",
+        inlineEditing: false,
+        hideIdFromCollection: true,
+        propertiesOrder: ["familyName", "members", "address", "phone", "email", "people", "archived", "unlisted",
             "street", "city", "state", "zip", "lat", "lng", "geoPrecision", "createdAt", "updatedAt", "updatedBy"],
         additionalFields: [
+            {
+                key: "members",
+                name: "Members",
+                width: 280,
+                dependencies: ["people"],
+                value: ({ entity }) => familySummary(entity.values).members
+            },
+            {
+                key: "phone",
+                name: "Phone",
+                width: 150,
+                dependencies: ["people"],
+                value: ({ entity }) => familySummary(entity.values).phone
+            },
+            {
+                key: "email",
+                name: "Email",
+                width: 230,
+                dependencies: ["people"],
+                value: ({ entity }) => familySummary(entity.values).email
+            },
             {
                 key: "address",
                 name: "Address",
@@ -278,6 +304,8 @@ function familiesCollection(role: Role): EntityCollection {
             people: {
                 name: "People",
                 dataType: "array",
+                // The grid shows Members, Phone and Email instead; the full list is in the form.
+                hideFromCollection: true,
                 validation: { max: 60 },
                 of: {
                     dataType: "map",
@@ -285,8 +313,8 @@ function familiesCollection(role: Role): EntityCollection {
                     properties: personProperties
                 }
             },
-            archived: { name: "Archived", description: "Hidden from lists, kept for the record.", dataType: "boolean" },
-            unlisted: { name: "Unlisted", description: "Leave the street address out of printed and exported lists.", dataType: "boolean" },
+            archived: { name: "Archived", description: "Hidden from lists, kept for the record.", dataType: "boolean", columnWidth: 140 },
+            unlisted: { name: "Unlisted", description: "Leave the street address out of printed and exported lists.", dataType: "boolean", columnWidth: 140 },
             createdAt: { name: "Created", dataType: "date", autoValue: "on_create", readOnly: true, hideFromCollection: true },
             updatedAt: { name: "Updated", dataType: "date", autoValue: "on_update", readOnly: true, hideFromCollection: true },
             updatedBy: { name: "Updated by", dataType: "string", readOnly: true, hideFromCollection: true }
