@@ -187,27 +187,6 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
                         </button>
                     </div>
 
-                    {/* Quick Jump Search */}
-                    <button
-                        type="button"
-                        onClick={() => setCmdkOpen(true)}
-                        title="Quick jump (⌘K)"
-                        aria-label="Quick jump"
-                        className={`h-9 mb-1 rounded-lg flex items-center text-text-disabled dark:text-text-disabled-dark hover:bg-surface-accent-200 dark:hover:bg-surface-accent-800 hover:text-text-primary dark:hover:text-text-primary-dark transition-colors shrink-0 ${
-                            expanded
-                                ? "w-full justify-between px-2.5 bg-surface-accent-50 dark:bg-surface-800 border border-black/[0.08] dark:border-white/[0.08] text-[13px]"
-                                : "w-9 justify-center"
-                        }`}
-                    >
-                        <span className="flex items-center gap-2">
-                            <Search {...ICON_16}/>
-                            {expanded && <span>Search</span>}
-                        </span>
-                        {expanded && (
-                            <kbd className="font-mono text-[10px] px-1 py-0.5 rounded bg-surface-100 dark:bg-surface-accent-900">⌘K</kbd>
-                        )}
-                    </button>
-
                     {expanded && dirEntries.length > 0 && (
                         <div className="px-2 pt-2 pb-1 text-[11px] text-text-disabled dark:text-text-disabled-dark">
                             Directory
