@@ -1,4 +1,5 @@
 import { getFirestore } from "firebase-admin/firestore";
+import * as logger from "firebase-functions/logger";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { audit, createAs, idTokenFor, refreshWebsite, updateAs } from "./asUser.js";
@@ -37,6 +38,14 @@ async function read(collection: string, id: string): Promise<Record<string, unkn
     const snap = await getFirestore().collection(collection).doc(id).get();
     return snap.exists ? { id, ...(plain(snap.data()) as Record<string, unknown>) } : null;
 }
+
+/**
+ * Audit a write that is already live. A failed audit entry is logged, not thrown: reporting the
+ * write as failed would make the AI retry it (a second announcement). Directory lookups use
+ * audit() directly, so they fail closed when the entry can't be saved.
+ */
+const auditWrite = (entry: Parameters<typeof audit>[0]) =>
+    audit(entry).catch(e => logger.error("Audit entry not saved", { email: entry.email, tool: entry.tool, collection: entry.collection, id: entry.id, error: String(e) }));
 
 const fieldList = WEBSITE_COLLECTIONS.map(c => `${c}: ${describe(CONTENT[c])}`).join("\n");
 const refreshed = (ok: boolean) => ok ? "The website shows it now." : "Saved. The website couldn't be refreshed right now, so it will show within a day.";
@@ -98,7 +107,7 @@ export function registerTools(server: McpServer, caller: Caller) {
             const token = await idTokenFor(caller.grantId);
             const id = await createAs(token, collection, values);
             const after = await read(collection, id);
-            await audit({ email, tool: "create_content", collection, id, after });
+            await auditWrite({ email, tool: "create_content", collection, id, after });
             return reply({ created: after, note: refreshed(await refreshWebsite(token, collection)) });
         } catch (e) {
             return failure(e);
@@ -122,7 +131,7 @@ export function registerTools(server: McpServer, caller: Caller) {
             const token = await idTokenFor(caller.grantId);
             await updateAs(token, collection, id, values);
             const after = await read(collection, id);
-            await audit({ email, tool: "update_content", collection, id, before, after });
+            await auditWrite({ email, tool: "update_content", collection, id, before, after });
             return reply({ updated: after, note: refreshed(await refreshWebsite(token, collection)) });
         } catch (e) {
             return failure(e);
@@ -149,7 +158,7 @@ export function registerTools(server: McpServer, caller: Caller) {
             const token = await idTokenFor(caller.grantId);
             await updateAs(token, "settings", "site", values, false);
             const after = await read("settings", "site");
-            await audit({ email, tool: "update_site_settings", collection: "settings", id: "site", before, after });
+            await auditWrite({ email, tool: "update_site_settings", collection: "settings", id: "site", before, after });
             return reply({ updated: after, note: refreshed(await refreshWebsite(token, "settings")) });
         } catch (e) {
             return failure(e);
@@ -179,7 +188,7 @@ export function registerTools(server: McpServer, caller: Caller) {
             const token = await idTokenFor(caller.grantId);
             await updateAs(token, kind, "draft", values, false);
             const after = await read(kind, "draft");
-            await audit({ email, tool: "update_appearance_draft", collection: kind, id: "draft", before, after });
+            await auditWrite({ email, tool: "update_appearance_draft", collection: kind, id: "draft", before, after });
             return reply({ draft: after, note: "Draft saved. Visitors still see the live version until it's published. The admin can preview it from the CMS (Preview on website)." });
         } catch (e) {
             return failure(e);
@@ -204,7 +213,7 @@ export function registerTools(server: McpServer, caller: Caller) {
             const stale = Object.keys(before ?? {}).filter(k => k !== "id" && !(k in values));
             if (stale.length) await updateAs(token, kind, "site", Object.fromEntries(stale.map(k => [k, null])), true);
             const after = await read(kind, "site");
-            await audit({ email, tool: "publish_appearance", collection: kind, id: "site", before, after });
+            await auditWrite({ email, tool: "publish_appearance", collection: kind, id: "site", before, after });
             return reply({ published: after, note: refreshed(await refreshWebsite(token, kind)) });
         } catch (e) {
             return failure(e);
@@ -292,7 +301,7 @@ export function registerTools(server: McpServer, caller: Caller) {
     }, async (args) => {
         try {
             const result = await proposeChange(github(), email, args);
-            await audit({ email, tool: "propose_cms_change", id: String(result.pr), after: { title: args.title, files: args.files.map(f => f.path) } });
+            await auditWrite({ email, tool: "propose_cms_change", id: String(result.pr), after: { title: args.title, files: args.files.map(f => f.path) } });
             return reply(result);
         } catch (e) {
             return failure(e);
@@ -320,7 +329,7 @@ export function registerTools(server: McpServer, caller: Caller) {
     }, async ({ pr }) => {
         try {
             const result = await publishChange(github(), email, pr);
-            await audit({ email, tool: "publish_cms_change", id: String(pr), after: result });
+            await auditWrite({ email, tool: "publish_cms_change", id: String(pr), after: result });
             return reply(result);
         } catch (e) {
             return failure(e);
