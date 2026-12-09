@@ -92,3 +92,25 @@ describe("text queue", () => {
     await assertFails(setDoc(doc(fs, "textQueue", "x6"), text(people.priest, { phone: "" })));
   });
 });
+
+describe("sender devices", () => {
+  const hash = "a".repeat(64);
+  const device = (owner) => ({ owner, name: "Mac mini", createdAt: serverTimestamp() });
+
+  test("clergy add, see and remove their own devices by key hash", async () => {
+    const fs = db("priest");
+    await assertSucceeds(setDoc(doc(fs, "textDevices", hash), device(people.priest)));
+    await assertSucceeds(getDocs(query(collection(fs, "textDevices"), where("owner", "==", people.priest))));
+    await assertSucceeds(deleteDoc(doc(fs, "textDevices", hash)));
+  });
+
+  test("devices can't be changed, taken over, or made with a bad id", async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "textDevices", hash), { owner: people.priest, name: "Mac mini" }));
+    await assertFails(updateDoc(doc(db("priest"), "textDevices", hash), { name: "Renamed" }));
+    await assertFails(getDoc(doc(db("other"), "textDevices", hash)));
+    await assertFails(deleteDoc(doc(db("other"), "textDevices", hash)));
+    await assertFails(setDoc(doc(db("other"), "textDevices", "b".repeat(64)), device(people.priest)));
+    await assertFails(setDoc(doc(db("servant"), "textDevices", "c".repeat(64)), device(people.servant)));
+    await assertFails(setDoc(doc(db("priest"), "textDevices", "not-a-hash"), device(people.priest)));
+  });
+});
