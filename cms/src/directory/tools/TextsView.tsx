@@ -122,7 +122,7 @@ export function TextsView() {
             <Btn ghost={tab !== "birthdays"} role="tab" aria-selected={tab === "birthdays"} onClick={() => setTab("birthdays")}>Birthdays</Btn>
         </div>
 
-        {tab === "birthdays" ? <BirthdaysView texts={texts}/> : <>
+        {tab === "birthdays" ? <BirthdaysView texts={texts} textsLoading={loading} textsError={error} households={households} today={isoDay(now)}/> : <>
 
         {picked.size > 0 && <Panel>
             <div className="flex flex-wrap items-center gap-2">

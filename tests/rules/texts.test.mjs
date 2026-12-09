@@ -5,7 +5,7 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import { readFileSync } from "node:fs";
 import { assertFails, assertSucceeds, initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import {
-  collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, Timestamp, updateDoc, where,
+  collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, serverTimestamp, setDoc, Timestamp, updateDoc, where,
 } from "firebase/firestore";
 
 let env;
@@ -133,20 +133,52 @@ describe("birthday settings", () => {
     updatedAt: serverTimestamp(),
   };
 
-  test("clergy keep their own settings", async () => {
+  test("clergy keep, update and delete their own settings", async () => {
     const ref = doc(db("priest"), "textPrefs", people.priest);
     await assertSucceeds(setDoc(ref, prefs));
     await assertSucceeds(getDoc(ref));
     await assertSucceeds(updateDoc(ref, { "tiers.p:h1:p2": 2, updatedAt: serverTimestamp() }));
+    await assertSucceeds(setDoc(ref, { contacts: [], tiers: { "c:x": deleteField() }, updatedAt: serverTimestamp() }, { merge: true }));
+    await assertSucceeds(setDoc(ref, { ...prefs, sendTime: "23:59" }));
+    await assertSucceeds(deleteDoc(ref));
   });
 
   test("nobody reads or writes someone else's, and bad values are refused", async () => {
-    await assertFails(setDoc(doc(db("other"), "textPrefs", people.priest), prefs));
-    await assertFails(getDoc(doc(db("other"), "textPrefs", people.priest)));
+    await assertSucceeds(setDoc(doc(db("priest"), "textPrefs", people.priest), prefs));
+    for (const who of ["other", "admin", "servant"]) {
+      const ref = doc(db(who), "textPrefs", people.priest);
+      await assertFails(getDoc(ref));
+      await assertFails(setDoc(ref, prefs));
+      await assertFails(deleteDoc(ref));
+    }
+    await assertFails(getDocs(collection(db("priest"), "textPrefs")));
     await assertFails(setDoc(doc(db("servant"), "textPrefs", people.servant), prefs));
     const mine = doc(db("priest"), "textPrefs", people.priest);
     await assertFails(setDoc(mine, { ...prefs, sendTime: "8am" }));
+    await assertFails(setDoc(mine, { ...prefs, sendTime: "24:00" }));
+    await assertFails(setDoc(mine, { ...prefs, sendTime: "29:59" }));
     await assertFails(setDoc(mine, { ...prefs, templates: { other: "x" } }));
+    await assertFails(setDoc(mine, { ...prefs, templates: { close: 123 } }));
+    await assertFails(setDoc(mine, { ...prefs, templates: { close: null } }));
+    await assertFails(setDoc(mine, { ...prefs, templates: { close: "x".repeat(2001) } }));
     await assertFails(setDoc(mine, { ...prefs, extra: 1 }));
+  });
+
+  test("birthday texts validate about and support deterministic doc ids across cancel/requeue", async () => {
+    const fs = db("priest");
+    const id = "bday_" + "f".repeat(64);
+    const ref = doc(fs, "textQueue", id);
+    const bday = text(people.priest, { source: "birthday", about: "p:h1:p1|2026-12-20" });
+    await assertSucceeds(setDoc(ref, bday));
+    // Idempotent overwrite on rapid double-click while scheduled.
+    await assertSucceeds(setDoc(ref, bday));
+    // Cancel then re-queue the same deterministic doc id.
+    await assertSucceeds(updateDoc(ref, { status: "cancelled", updatedAt: serverTimestamp() }));
+    await assertSucceeds(setDoc(ref, bday));
+    // Once sent, re-queueing the same doc id is refused.
+    await assertSucceeds(updateDoc(ref, { status: "sent", sentAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+    await assertFails(setDoc(ref, bday));
+    // Oversized about is refused.
+    await assertFails(setDoc(doc(fs, "textQueue", "bday_bad_about"), text(people.priest, { about: "a".repeat(201) })));
   });
 });

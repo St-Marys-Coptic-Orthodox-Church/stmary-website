@@ -647,15 +647,24 @@ service cloud.firestore {
     }
 
     // One clergy member's birthday-text settings (cms/src/directory/birthdayTexts.ts).
+    function optTmpl(m, k) {
+      return !(k in m) || (m[k] is string && m[k].size() <= 2000);
+    }
+
     function isValidTextPrefs(d) {
       return hasOnlyAllowedFields(d, ['tiers', 'templates', 'signature', 'sendTime', 'contacts', 'updatedAt'])
+        // Rules can't loop over map values or list items; the 1 MB document limit bounds them.
         && optMap(d, 'tiers')
         && (!('tiers' in d) || d.tiers == null || d.tiers.size() <= 3000)
         && optMap(d, 'templates')
         && (!('templates' in d) || d.templates == null
-            || d.templates.keys().hasOnly(['close', 'casual', 'distant', 'child']))
+            || (d.templates.keys().hasOnly(['close', 'casual', 'distant', 'child'])
+                && optTmpl(d.templates, 'close')
+                && optTmpl(d.templates, 'casual')
+                && optTmpl(d.templates, 'distant')
+                && optTmpl(d.templates, 'child')))
         && optStr(d, 'signature', 200)
-        && (!('sendTime' in d) || (d.sendTime is string && d.sendTime.matches('^[0-2][0-9]:[0-5][0-9]$')))
+        && (!('sendTime' in d) || (d.sendTime is string && d.sendTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')))
         && optList(d, 'contacts', 500)
         && optTimestamp(d, 'updatedAt');
     }

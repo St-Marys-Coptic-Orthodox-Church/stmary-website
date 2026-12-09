@@ -4,17 +4,17 @@
  * templates and contacts are yours alone (textPrefs/{your email}). Logic: ../birthdayTexts.ts.
  */
 import React, { useEffect, useMemo, useState } from "react";
-import { addDoc, collection, doc, getFirestore, onSnapshot, serverTimestamp, setDoc, writeBatch, type DocumentData } from "firebase/firestore";
+import { deleteField, doc, getFirestore, onSnapshot, serverTimestamp, setDoc, writeBatch, type DocumentData } from "firebase/firestore";
 import {
-    type BirthdayItem, birthdayItems, birthdayTextKey, type BTier, type Contact, draftFor, normBirthday, PREFS_COLLECTION,
-    type Prefs, prefsOf, type Templates, TIER_NAMES, tierOf
+    birthdayDocId, type BirthdayItem, birthdayItems, birthdaySendAt, birthdayTextKey, type BTier, type Contact, contactKey,
+    draftFor, normBirthday, PREFS_COLLECTION, type Prefs, prefsOf, type Templates, TIER_NAMES, tierOf
 } from "../birthdayTexts";
 import { fmtDate as formatDate, fmtPhone } from "../people";
-import { COLLECTIONS, type Household } from "../types";
-import { localDate, type Text, textablePhone, TEXTS_COLLECTION } from "../texts";
+import type { Household } from "../types";
+import { type Text, textablePhone, TEXTS_COLLECTION } from "../texts";
 import { uid } from "../helpers";
 import { newDoc } from "./textData";
-import { useLive, useMe } from "./data";
+import { useMe } from "./data";
 import { Btn, Empty, inputClass, Note, Panel, useRun } from "./ui";
 
 type Step = "sort" | "messages" | "people" | "settings";
@@ -22,38 +22,48 @@ const STEPS: [Step, string][] = [["sort", "1 Sort"], ["messages", "2 Messages"],
 const TIERS: BTier[] = [1, 2, 3, 4];
 
 function usePrefs(email: string, name: string) {
-    const [data, setData] = useState<Partial<Prefs> | undefined>();
-    const [loading, setLoading] = useState(true);
+    const [state, setState] = useState<{ data?: Partial<Prefs>; loading: boolean; error?: string }>({ loading: true });
     useEffect(() => {
-        if (!email) return;
-        return onSnapshot(doc(getFirestore(), PREFS_COLLECTION, email), s => { setData(s.data() as Partial<Prefs> | undefined); setLoading(false); });
+        if (!email) { setState({ loading: false }); return; }
+        setState({ loading: true });
+        return onSnapshot(doc(getFirestore(), PREFS_COLLECTION, email),
+            s => setState({ data: s.data() as Partial<Prefs> | undefined, loading: false }),
+            err => setState({ loading: false, error: err.message }));
     }, [email]);
-    const prefs = useMemo(() => prefsOf(data, name), [data, name]);
+    const prefs = useMemo(() => prefsOf(state.data, name), [state.data, name]);
     // Merge keeps the other settings; maps merge key by key, lists are replaced whole.
+    // Always write `tiers` via nested map merge (never dot-concatenated paths) so dots in ids stay literal keys.
     const save = (fields: DocumentData) => setDoc(doc(getFirestore(), PREFS_COLLECTION, email), { ...fields, updatedAt: serverTimestamp() }, { merge: true });
-    return { prefs, loading, save };
+    return { prefs, loading: state.loading, error: state.error, save };
 }
 
-/** The text for one birthday, ready for the queue. */
-function queued(owner: string, item: BirthdayItem, body: string, prefs: Prefs) {
+/** The text for one birthday, ready for the queue. Past same-day times go out now instead of landing "late". */
+function queued(owner: string, item: BirthdayItem, body: string, prefs: Prefs, now: Date = new Date()) {
     const r = item.recipient!;
     return newDoc(owner, {
         toName: r.kind === "parent" ? `${r.name} (for ${item.name})` : r.name, phone: r.phone, body,
-        sendAt: localDate(item.date, prefs.sendTime), hid: r.hid, personId: r.personId, about: birthdayTextKey(item.key, item.date)
+        sendAt: birthdaySendAt(item.date, prefs.sendTime, now), hid: r.hid, personId: r.personId, about: birthdayTextKey(item.key, item.date)
     }, "birthday");
 }
 
-export function BirthdaysView({ texts }: { texts: Text[] }) {
+export function BirthdaysView({ texts, textsLoading, textsError, households, today }: {
+    texts: Text[];
+    textsLoading: boolean;
+    textsError?: string;
+    households: { docs: Household[]; loading: boolean; error?: string };
+    today: string;
+}) {
     const me = useMe();
     const run = useRun();
-    const { prefs, loading, save } = usePrefs(me.email, me.name);
-    const households = useLive<Household>(COLLECTIONS.households);
+    const { prefs, loading, error, save } = usePrefs(me.email, me.name);
     const [step, setStep] = useState<Step>("sort");
     const [days, setDays] = useState(30);
-    const items = useMemo(() => birthdayItems(households.docs, prefs.contacts, new Date(), days), [households.docs, prefs.contacts, days]);
+    const items = useMemo(() => birthdayItems(households.docs, prefs.contacts, new Date(`${today}T12:00:00`), days), [households.docs, prefs.contacts, today, days]);
     const done = useMemo(() => new Set(texts.filter(t => t.about && t.status !== "cancelled").map(t => t.about!)), [texts]);
 
-    if (loading || households.loading) return <Empty>Loading…</Empty>;
+    if (loading || households.loading || textsLoading) return <Empty>Loading…</Empty>;
+    if (error) return <Empty>Couldn’t load your birthday settings: {error}</Empty>;
+    if (textsError) return <Empty>Couldn’t load your text queue: {textsError}</Empty>;
     if (households.error) return <Empty>Couldn’t load the directory: {households.error}</Empty>;
 
     return <>
@@ -103,22 +113,53 @@ function MessagesStep({ items, prefs, done }: { items: BirthdayItem[]; prefs: Pr
     const me = useMe();
     const run = useRun();
     const [edits, setEdits] = useState<Record<string, string>>({});
+    const [busy, setBusy] = useState(false);
     const rows = items.filter(i => { const t = tierOf(i, prefs.tiers); return i.recipient && t && t !== 4; });
     const waiting = rows.filter(i => !done.has(birthdayTextKey(i.key, i.date)));
     const body = (i: BirthdayItem) => edits[i.key] ?? draftFor(i, tierOf(i, prefs.tiers)!, prefs);
+    const ready = waiting.filter(i => body(i).trim());
 
-    const addOne = (i: BirthdayItem) => run(() => addDoc(collection(getFirestore(), TEXTS_COLLECTION), queued(me.email, i, body(i).trim(), prefs)), "Added to your queue");
-    const addAll = () => run(async () => {
-        const b = writeBatch(getFirestore());
-        for (const i of waiting.filter(i => body(i).trim())) b.set(doc(collection(getFirestore(), TEXTS_COLLECTION)), queued(me.email, i, body(i).trim(), prefs));
-        await b.commit();
-    }, `Added ${waiting.length} texts to your queue`);
+    const checkLen = (i: BirthdayItem, text: string) => {
+        if (text.length > 2000) throw new Error(`The message for ${i.name} is over 2,000 characters.`);
+    };
+
+    const addOne = (i: BirthdayItem) => {
+        if (busy) return;
+        setBusy(true);
+        return run(async () => {
+            const text = body(i).trim();
+            if (!text) throw new Error("Write the message.");
+            checkLen(i, text);
+            const id = await birthdayDocId(me.email, birthdayTextKey(i.key, i.date));
+            await setDoc(doc(getFirestore(), TEXTS_COLLECTION, id), queued(me.email, i, text, prefs));
+        }, "Added to your queue").finally(() => setBusy(false));
+    };
+
+    const addAll = () => {
+        if (busy || !ready.length) return;
+        const list = ready.map(i => ({ i, text: body(i).trim() }));
+        setBusy(true);
+        return run(async () => {
+            for (const { i, text } of list) checkLen(i, text);
+            const db = getFirestore();
+            const now = new Date();
+            const ids = await Promise.all(list.map(({ i }) => birthdayDocId(me.email, birthdayTextKey(i.key, i.date))));
+            for (let k = 0; k < list.length; k += 400) {
+                const b = writeBatch(db);
+                for (let j = k; j < Math.min(k + 400, list.length); j++) {
+                    const { i, text } = list[j];
+                    b.set(doc(db, TEXTS_COLLECTION, ids[j]), queued(me.email, i, text, prefs, now));
+                }
+                await b.commit();
+            }
+        }, `Added ${list.length} ${list.length === 1 ? "text" : "texts"} to your queue`).finally(() => setBusy(false));
+    };
 
     if (!rows.length) return <Empty>Nothing to write yet: sort the birthdays first (1 to 3 get a text).</Empty>;
     return <Panel title={waiting.length ? `${waiting.length} drafts` : "All added to your queue"}>
         <div className="flex flex-wrap items-center justify-between gap-2">
             <Note>Each goes out at {prefs.sendTime} on the birthday. Edit any draft before adding it.</Note>
-            {waiting.length > 1 && <Btn onClick={addAll}>Add all {waiting.length}</Btn>}
+            {waiting.length > 1 && <Btn disabled={busy || !ready.length} onClick={addAll}>Add all {ready.length}</Btn>}
         </div>
         <ul className="flex flex-col divide-y divide-surface-200 dark:divide-surface-700">
             {rows.map(i => {
@@ -128,7 +169,7 @@ function MessagesStep({ items, prefs, done }: { items: BirthdayItem[]; prefs: Pr
                     {isDone ? <Note>In your queue.</Note> : <>
                         <textarea className={inputClass + " min-h-20"} value={body(i)} maxLength={2000} aria-label={`Birthday text for ${i.name}`}
                                   onChange={e => setEdits({ ...edits, [i.key]: e.target.value })}/>
-                        <div><Btn disabled={!body(i).trim()} onClick={() => addOne(i)}>Add to queue</Btn></div>
+                        <div><Btn disabled={busy || !body(i).trim()} onClick={() => addOne(i)}>Add to queue</Btn></div>
                     </>}
                 </li>;
             })}
@@ -149,7 +190,11 @@ function PeopleStep({ prefs, save }: { prefs: Prefs; save: (f: DocumentData) => 
         await save({ contacts: [...prefs.contacts, c] });
         setF(blank);
     }, "Added");
-    const remove = (c: Contact) => window.confirm(`Remove ${c.name}?`) && run(() => save({ contacts: prefs.contacts.filter(x => x.id !== c.id) }), "Removed");
+    const remove = (c: Contact) => window.confirm(`Remove ${c.name}?`)
+        && run(() => save({
+            contacts: prefs.contacts.filter(x => x.id !== c.id),
+            tiers: { [contactKey(c.id)]: deleteField() }
+        }), "Removed");
 
     return <Panel title="My people">
         <Note>People who aren’t in the parish directory but should get a birthday text from you. Only you see this list.</Note>
@@ -160,10 +205,10 @@ function PeopleStep({ prefs, save }: { prefs: Prefs; save: (f: DocumentData) => 
             </li>)}
         </ul>}
         <form className="flex flex-wrap gap-2 items-center" onSubmit={e => { e.preventDefault(); add(); }}>
-            <input className={inputClass} placeholder="Name" aria-label="Name" value={f.name} onChange={e => setF({ ...f, name: e.target.value })}/>
-            <input className={inputClass} type="tel" placeholder="(630) 555-0100" aria-label="Phone" value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })}/>
-            <input className={inputClass + " w-36"} placeholder="3/14 or 3/14/1985" aria-label="Birthday" value={f.birthday} onChange={e => setF({ ...f, birthday: e.target.value })}/>
-            <input className={inputClass} placeholder="Label, e.g. family" aria-label="Label" value={f.label} onChange={e => setF({ ...f, label: e.target.value })}/>
+            <input className={inputClass} maxLength={200} placeholder="Name" aria-label="Name" value={f.name} onChange={e => setF({ ...f, name: e.target.value })}/>
+            <input className={inputClass} maxLength={30} type="tel" placeholder="(630) 555-0100" aria-label="Phone" value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })}/>
+            <input className={inputClass + " w-36"} maxLength={20} placeholder="3/14 or 3/14/1985" aria-label="Birthday" value={f.birthday} onChange={e => setF({ ...f, birthday: e.target.value })}/>
+            <input className={inputClass} maxLength={100} placeholder="Label, e.g. family" aria-label="Label" value={f.label} onChange={e => setF({ ...f, label: e.target.value })}/>
             <Btn type="submit">Add</Btn>
         </form>
     </Panel>;
@@ -176,19 +221,29 @@ const TEMPLATE_LABELS: [keyof Templates, string][] = [
 function SettingsStep({ prefs, save }: { prefs: Prefs; save: (f: DocumentData) => Promise<void> }) {
     const run = useRun();
     const [f, setF] = useState({ templates: prefs.templates, signature: prefs.signature, sendTime: prefs.sendTime });
+    const [dirty, setDirty] = useState(false);
+    useEffect(() => {
+        if (!dirty) setF({ templates: prefs.templates, signature: prefs.signature, sendTime: prefs.sendTime });
+    }, [dirty, prefs.templates, prefs.signature, prefs.sendTime]);
+    const edit = (next: typeof f) => { setDirty(true); setF(next); };
+    const submit = () => run(async () => {
+        await save(f);
+        setDirty(false);
+    }, "Saved");
+
     return <Panel title="Birthday text settings">
         <Note>{"{first}"} becomes the person’s first name (or nickname), {"{signature}"} your signature. Changes apply to new drafts.</Note>
-        <form className="grid gap-3" onSubmit={e => { e.preventDefault(); run(() => save(f), "Saved"); }}>
+        <form className="grid gap-3" onSubmit={e => { e.preventDefault(); submit(); }}>
             {TEMPLATE_LABELS.map(([k, label]) => <label key={k} className="flex flex-col gap-1 text-sm">{label}
                 <textarea className={inputClass + " min-h-20"} maxLength={2000} value={f.templates[k]}
-                          onChange={e => setF({ ...f, templates: { ...f.templates, [k]: e.target.value } })}/>
+                          onChange={e => edit({ ...f, templates: { ...f.templates, [k]: e.target.value } })}/>
             </label>)}
             <div className="flex flex-wrap gap-3">
                 <label className="flex flex-col gap-1 text-sm">Signature
-                    <input className={inputClass} maxLength={200} value={f.signature} onChange={e => setF({ ...f, signature: e.target.value })}/>
+                    <input className={inputClass} maxLength={200} value={f.signature} onChange={e => edit({ ...f, signature: e.target.value })}/>
                 </label>
                 <label className="flex flex-col gap-1 text-sm">Send time on the day
-                    <input className={inputClass} type="time" value={f.sendTime} onChange={e => setF({ ...f, sendTime: e.target.value || "08:00" })}/>
+                    <input className={inputClass} type="time" value={f.sendTime} onChange={e => edit({ ...f, sendTime: e.target.value || "08:00" })}/>
                 </label>
             </div>
             <div><Btn type="submit">Save</Btn></div>

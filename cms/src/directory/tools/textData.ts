@@ -6,5 +6,6 @@ import type { NewText, TextSource } from "../texts";
 export const newDoc = (owner: string, t: NewText & { hid?: string; personId?: string; note?: string; about?: string }, source: TextSource): DocumentData => ({
     owner, phone: t.phone.trim(), body: t.body.trim(), sendAt: Timestamp.fromDate(t.sendAt), status: "scheduled", source,
     toName: (t.toName || "").trim(), hid: t.hid || "", personId: t.personId || "", note: (t.note || "").trim(),
-    about: t.about || "", attempts: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+    ...(t.about ? { about: t.about } : {}),
+    attempts: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp()
 });
