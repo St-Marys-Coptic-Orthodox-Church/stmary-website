@@ -13,6 +13,7 @@ import {
 } from "../texts";
 import { toCSV } from "../csv";
 import { useLive, useMe } from "./data";
+import { DevicesPanel } from "./TextDevices";
 import { Btn, download, Empty, inputClass, Note, Page, Panel, useRun } from "./ui";
 
 const db = () => getFirestore();
@@ -79,6 +80,7 @@ export function TextsView() {
     const [tab, setTab] = useState<TextTab>("upcoming");
     const [editing, setEditing] = useState<Text | "new" | null>(null);
     const [importing, setImporting] = useState(false);
+    const [devices, setDevices] = useState(false);
     const [picked, setPicked] = useState<Set<string>>(new Set());
     // Re-check states every minute, so "upcoming" turns "due" without a reload.
     const [now, setNow] = useState(() => new Date());
@@ -114,8 +116,11 @@ export function TextsView() {
                  actions={<>
                      <Btn onClick={() => { setImporting(false); setEditing("new"); }}>New text</Btn>
                      <Btn ghost onClick={() => { setEditing(null); setImporting(true); }}>Import CSV</Btn>
+                     <Btn ghost onClick={() => { setEditing(null); setImporting(false); setDevices(true); }}>Sender devices</Btn>
                  </>}>
         {error && <Empty>Couldn’t load your texts: {error}</Empty>}
+        {/* Only the panel's own Close or Done closes it, so a key on screen can't be lost to another button. */}
+        {devices && <DevicesPanel onDone={() => setDevices(false)}/>}
         {editing && <TextForm key={editing === "new" ? "new" : editing.id} text={editing === "new" ? null : editing}
                               households={households.docs} onDone={() => setEditing(null)}/>}
         {importing && <ImportPanel existing={new Set(texts.filter(t => t.status !== "cancelled").map(textKey))}

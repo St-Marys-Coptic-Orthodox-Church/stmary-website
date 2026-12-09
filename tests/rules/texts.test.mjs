@@ -136,3 +136,33 @@ describe("text queue", () => {
     await assertFails(setDoc(doc(fs, "textQueue", "x6"), text(people.priest, { phone: "" })));
   });
 });
+
+describe("sender devices", () => {
+  const hash = "a".repeat(64);
+  const device = (owner) => ({ owner, name: "Mac mini", createdAt: serverTimestamp() });
+
+  test("clergy add, see and remove their own devices by key hash", async () => {
+    const fs = db("priest");
+    await assertSucceeds(setDoc(doc(fs, "textDevices", hash), device(people.priest)));
+    await assertSucceeds(getDocs(query(collection(fs, "textDevices"), where("owner", "==", people.priest))));
+    await assertSucceeds(deleteDoc(doc(fs, "textDevices", hash)));
+  });
+
+  test("devices can't be changed, taken over, or made with a bad id", async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "textDevices", hash), { owner: people.priest, name: "Mac mini" }));
+    await assertFails(updateDoc(doc(db("priest"), "textDevices", hash), { name: "Renamed" }));
+    await assertFails(getDoc(doc(db("other"), "textDevices", hash)));
+    await assertFails(deleteDoc(doc(db("other"), "textDevices", hash)));
+    await assertFails(setDoc(doc(db("other"), "textDevices", "b".repeat(64)), device(people.priest)));
+    await assertFails(setDoc(doc(db("servant"), "textDevices", "c".repeat(64)), device(people.servant)));
+    await assertFails(setDoc(doc(db("priest"), "textDevices", "not-a-hash"), device(people.priest)));
+  });
+
+  test("a new device's dates are the server's: added now, never checked in", async () => {
+    const fs = db("priest");
+    const past = Timestamp.fromDate(new Date("2020-01-01T00:00:00Z"));
+    await assertFails(setDoc(doc(fs, "textDevices", "d".repeat(64)), { ...device(people.priest), createdAt: past }));
+    await assertFails(setDoc(doc(fs, "textDevices", "e".repeat(64)), { owner: people.priest, name: "Mac mini" }));
+    await assertFails(setDoc(doc(fs, "textDevices", "f".repeat(64)), { ...device(people.priest), lastSeenAt: serverTimestamp() }));
+  });
+});

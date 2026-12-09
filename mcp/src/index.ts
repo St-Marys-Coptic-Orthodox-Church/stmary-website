@@ -9,6 +9,7 @@ import { requireBearerAuth } from "@modelcontextprotocol/sdk/server/auth/middlew
 import { MCP_URL, SITE } from "./config.js";
 import { approve, describeRequest, provider } from "./oauth.js";
 import { registerTools } from "./tools.js";
+import { textsRouter } from "./texts.js";
 
 // The CMS's MCP server, for the Claude and Grok custom connectors. Firebase Hosting
 // rewrites /mcp, the OAuth paths and /.well-known/* on the CMS site to this function, so
@@ -22,6 +23,9 @@ const githubToken = defineSecret("CMS_GITHUB_TOKEN");
 const app = express();
 // Behind Firebase Hosting and Cloud Run; needed for the SDK's per-IP rate limits.
 app.set("trust proxy", true);
+
+// Sender devices for the text queue (texts.ts), with their own keys rather than OAuth.
+app.use("/texts", textsRouter);
 
 app.use(mcpAuthRouter({
     provider,

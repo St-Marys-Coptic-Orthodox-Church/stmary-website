@@ -635,6 +635,15 @@ service cloud.firestore {
         && optTimestamp(d, 'updatedAt');
     }
 
+    // A sender device's key, stored only as its SHA-256 (the document id).
+    function isValidDevice(d) {
+      return hasOnlyAllowedFields(d, ['owner', 'name', 'createdAt', 'lastSeenAt'])
+        && reqStr(d, 'owner', 200)
+        && reqStr(d, 'name', 100)
+        && optTimestamp(d, 'createdAt')
+        && optTimestamp(d, 'lastSeenAt');
+    }
+
     // ===============================================================
     // Rules
     // ===============================================================
@@ -809,6 +818,19 @@ service cloud.firestore {
             || (request.resource.data.status in ['scheduled', 'cancelled']
                 && (resource.data.get('claimedAt', null) == null
                     || request.time > resource.data.claimedAt + duration.value(30, 'm'))));
+    }
+
+    // Sender devices for your texts. The CMS adds one by its key's hash and shows the key once;
+    // the server (mcp/src/texts.ts) finds a device by hashing the key it's sent. No updates here:
+    // a device is removed and added again, never changed.
+    match /textDevices/{hash} {
+      allow read, delete: if isClergy() && resource.data.owner == myEmail();
+      // lastSeenAt is the server's to write, and createdAt is when it was really added.
+      allow create: if isClergy() && hash.matches('^[0-9a-f]{64}$')
+        && isValidDevice(request.resource.data)
+        && request.resource.data.owner == myEmail()
+        && request.resource.data.createdAt == request.time
+        && !('lastSeenAt' in request.resource.data);
     }
 
     // The CMS MCP server's sign-in records and audit log (mcp/src/config.ts COL):
