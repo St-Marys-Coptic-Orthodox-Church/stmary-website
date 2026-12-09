@@ -615,7 +615,7 @@ service cloud.firestore {
     function isValidText(d) {
       return hasOnlyAllowedFields(d, ['owner', 'toName', 'phone', 'body', 'sendAt', 'status', 'source',
           'hid', 'personId', 'note', 'lateOk', 'claimedAt', 'sentAt', 'error', 'attempts',
-          'createdAt', 'updatedAt'])
+          'createdAt', 'updatedAt', 'about'])
         && reqStr(d, 'owner', 200)
         && optStr(d, 'toName', 200)
         && reqStr(d, 'phone', 30)
@@ -632,7 +632,9 @@ service cloud.firestore {
         && optStr(d, 'error', 500)
         && optNumberInRange(d, 'attempts', 0, 1000)
         && optTimestamp(d, 'createdAt')
-        && optTimestamp(d, 'updatedAt');
+        && optTimestamp(d, 'updatedAt')
+        // For a birthday text: whose birthday and which day, so it's never queued twice.
+        && optStr(d, 'about', 200);
     }
 
     // A sender device's key, stored only as its SHA-256 (the document id).
@@ -642,6 +644,20 @@ service cloud.firestore {
         && reqStr(d, 'name', 100)
         && optTimestamp(d, 'createdAt')
         && optTimestamp(d, 'lastSeenAt');
+    }
+
+    // One clergy member's birthday-text settings (cms/src/directory/birthdayTexts.ts).
+    function isValidTextPrefs(d) {
+      return hasOnlyAllowedFields(d, ['tiers', 'templates', 'signature', 'sendTime', 'contacts', 'updatedAt'])
+        && optMap(d, 'tiers')
+        && (!('tiers' in d) || d.tiers == null || d.tiers.size() <= 3000)
+        && optMap(d, 'templates')
+        && (!('templates' in d) || d.templates == null
+            || d.templates.keys().hasOnly(['close', 'casual', 'distant', 'child']))
+        && optStr(d, 'signature', 200)
+        && (!('sendTime' in d) || (d.sendTime is string && d.sendTime.matches('^[0-2][0-9]:[0-5][0-9]$')))
+        && optList(d, 'contacts', 500)
+        && optTimestamp(d, 'updatedAt');
     }
 
     // ===============================================================
@@ -808,6 +824,12 @@ service cloud.firestore {
       allow update: if isClergy() && resource.data.owner == myEmail()
         && isValidText(request.resource.data)
         && request.resource.data.owner == myEmail();
+    }
+
+    // Your birthday-text settings: one document, named by your email, that only you see.
+    match /textPrefs/{email} {
+      allow read, delete: if isClergy() && email == myEmail();
+      allow create, update: if isClergy() && email == myEmail() && isValidTextPrefs(request.resource.data);
     }
 
     // Sender devices for your texts. The CMS adds one by its key's hash and shows the key once;

@@ -114,3 +114,30 @@ describe("sender devices", () => {
     await assertFails(setDoc(doc(db("priest"), "textDevices", "not-a-hash"), device(people.priest)));
   });
 });
+
+describe("birthday settings", () => {
+  const prefs = {
+    tiers: { "p:h1:p1": 1, "c:x": 4 },
+    templates: { close: "Hi {first}", casual: "", distant: "", child: "" },
+    signature: "Fr. Test", sendTime: "08:00",
+    contacts: [{ id: "x", name: "Friend Example", phone: "6305550199", birthday: "12-13" }],
+    updatedAt: serverTimestamp(),
+  };
+
+  test("clergy keep their own settings", async () => {
+    const ref = doc(db("priest"), "textPrefs", people.priest);
+    await assertSucceeds(setDoc(ref, prefs));
+    await assertSucceeds(getDoc(ref));
+    await assertSucceeds(updateDoc(ref, { "tiers.p:h1:p2": 2, updatedAt: serverTimestamp() }));
+  });
+
+  test("nobody reads or writes someone else's, and bad values are refused", async () => {
+    await assertFails(setDoc(doc(db("other"), "textPrefs", people.priest), prefs));
+    await assertFails(getDoc(doc(db("other"), "textPrefs", people.priest)));
+    await assertFails(setDoc(doc(db("servant"), "textPrefs", people.servant), prefs));
+    const mine = doc(db("priest"), "textPrefs", people.priest);
+    await assertFails(setDoc(mine, { ...prefs, sendTime: "8am" }));
+    await assertFails(setDoc(mine, { ...prefs, templates: { other: "x" } }));
+    await assertFails(setDoc(mine, { ...prefs, extra: 1 }));
+  });
+});
