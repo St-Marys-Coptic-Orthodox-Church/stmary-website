@@ -71,6 +71,18 @@ describe("parseTextCsv", () => {
         expect(parseTextCsv("Name,Phone\nA,6305550100").errors[0]).toMatch(/Phone, Date and Message/);
         expect(parseTextCsv("").errors).toEqual(["The file is empty."]);
     });
+
+    it("normalizes formatted phones and rejects names over 200 characters", () => {
+        const longName = "A".repeat(201);
+        const r = parseTextCsv([
+            "\uFEFFName,Phone,Date,Message",
+            `Good,+1 630 555 0100 (mobile),2026-12-25,Hi`,
+            `${longName},6305550101,2026-12-25,Hi`
+        ].join("\r\n"));
+        expect(r.texts).toHaveLength(1);
+        expect(r.texts[0].phone).toBe("(630) 555-0100");
+        expect(r.errors).toEqual(["Row 3: the name is over 200 characters."]);
+    });
 });
 
 it("builds an sms: link with the body encoded", () => {

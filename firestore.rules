@@ -796,12 +796,19 @@ service cloud.firestore {
       allow read, delete: if isClergy() && resource.data.owner == myEmail();
       allow create: if isClergy() && isValidText(request.resource.data)
         && request.resource.data.owner == myEmail();
-      // Sent is final: a form or tab opened before a device sent the text can't put it back in
-      // the queue (which would send it again).
+      // Sent is final (only idempotent status/metadata updates allowed). Claimed texts are
+      // in-flight on a sender device: only marking sent is allowed until stuck (>30 minutes).
       allow update: if isClergy() && resource.data.owner == myEmail()
         && isValidText(request.resource.data)
         && request.resource.data.owner == myEmail()
-        && (resource.data.status != 'sent' || request.resource.data.status == 'sent');
+        && (resource.data.status != 'sent'
+            || (request.resource.data.status == 'sent'
+                && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'sentAt', 'updatedAt', 'error'])))
+        && (resource.data.status != 'claimed'
+            || request.resource.data.status == 'sent'
+            || (request.resource.data.status in ['scheduled', 'cancelled']
+                && (resource.data.get('claimedAt', null) == null
+                    || request.time > resource.data.claimedAt + duration.value(30, 'm'))));
     }
 
     // The CMS MCP server's sign-in records and audit log (mcp/src/config.ts COL):

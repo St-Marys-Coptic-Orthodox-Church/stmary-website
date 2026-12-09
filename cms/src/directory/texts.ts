@@ -7,7 +7,7 @@
  * person read or change it, so each clergy member has a queue of their own.
  */
 import { normDate, parseCSV } from "./csv";
-import { phoneDigits } from "./people";
+import { fmtPhone, phoneDigits } from "./people";
 
 export const TEXTS_COLLECTION = "textQueue";
 
@@ -127,14 +127,15 @@ export function parseTextCsv(text: string, existing: Set<string> = new Set(), de
     rows.slice(1).forEach((r, i) => {
         const line = i + 2;
         const cell = (k: number) => (k >= 0 ? (r[k] ?? "").trim() : "");
-        const phone = cell(pi), body = cell(mi), day = normDate(cell(di));
+        const toName = cell(ni), phone = cell(pi), body = cell(mi), day = normDate(cell(di));
         const time = cell(ti) ? normTime(cell(ti)) : defaultTime;
+        if (toName.length > 200) return errors.push(`Row ${line}: the name is over 200 characters.`);
         if (!textablePhone(phone)) return errors.push(`Row ${line}: "${phone}" isn't a 10-digit phone number.`);
         if (!day) return errors.push(`Row ${line}: "${cell(di)}" isn't a date (use 2026-12-25 or 12/25/2026).`);
         if (!time) return errors.push(`Row ${line}: "${cell(ti)}" isn't a time (use 8:30 or 8:30 PM).`);
         if (!body) return errors.push(`Row ${line}: the message is empty.`);
         if (body.length > 2000) return errors.push(`Row ${line}: the message is over 2,000 characters.`);
-        const t: NewText = { toName: cell(ni), phone, body, sendAt: localDate(day, time) };
+        const t: NewText = { toName, phone: fmtPhone(phone), body, sendAt: localDate(day, time) };
         const key = textKey(t);
         if (seen.has(key)) { skipped++; return; }
         seen.add(key);
