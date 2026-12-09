@@ -5,7 +5,7 @@
  */
 import React, { useEffect, useState } from "react";
 import { collection, deleteDoc, doc, getFirestore, onSnapshot, query, serverTimestamp, setDoc, Timestamp, where } from "firebase/firestore";
-import { Btn, inputClass, Note, Panel, useRun } from "./ui";
+import { Btn, Empty, inputClass, Note, Panel, useRun } from "./ui";
 import { useMe } from "./data";
 
 const DEVICES = "textDevices";
@@ -26,11 +26,13 @@ export function DevicesPanel({ onDone }: { onDone: () => void }) {
     const [devices, setDevices] = useState<Device[]>([]);
     const [name, setName] = useState("");
     const [shown, setShown] = useState<{ name: string; key: string } | null>(null);
+    const [error, setError] = useState("");
 
     useEffect(() => {
         if (!me.email) return;
         return onSnapshot(query(collection(getFirestore(), DEVICES), where("owner", "==", me.email)),
-            snap => setDevices(snap.docs.map(d => ({ ...d.data(), id: d.id }) as Device)));
+            snap => { setError(""); setDevices(snap.docs.map(d => ({ ...d.data(), id: d.id }) as Device)); },
+            e => setError(e.message));
     }, [me.email]);
 
     const add = () => run(async () => {
@@ -49,6 +51,7 @@ export function DevicesPanel({ onDone }: { onDone: () => void }) {
     return <Panel title="Sender devices">
         <Note>A sender device checks your queue and sends your due texts from your own number, such as a Mac with
             Messages or an Android phone with an SMS gateway app. It sees only your texts.</Note>
+        {error && <Empty>Couldn’t load your devices: {error}</Empty>}
         {devices.length > 0 && <ul className="flex flex-col divide-y divide-surface-200 dark:divide-surface-700">
             {devices.map(d => <li key={d.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
                 <span><b>{d.name}</b> <Note>added {day(d.createdAt)} · last checked in {day(d.lastSeenAt)}</Note></span>
@@ -61,6 +64,7 @@ export function DevicesPanel({ onDone }: { onDone: () => void }) {
             <div><Btn onClick={() => copy(shown.key)}>Copy key</Btn></div>
             <Note>How the device uses it, every few minutes:</Note>
             <pre className="text-xs whitespace-pre-wrap rounded bg-surface-100 dark:bg-surface-900 p-2">{`Authorization: Bearer <key>
+Content-Type: application/json
 
 POST ${TEXTS_API}/claim
   → { "texts": [{ "id", "to", "phone", "body" }] }   (now claimed)

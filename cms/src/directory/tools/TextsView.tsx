@@ -103,9 +103,10 @@ export function TextsView() {
                  actions={<>
                      <Btn onClick={() => { setImporting(false); setEditing("new"); }}>New text</Btn>
                      <Btn ghost onClick={() => { setEditing(null); setImporting(true); }}>Import CSV</Btn>
-                     <Btn ghost onClick={() => setDevices(d => !d)}>Sender devices</Btn>
+                     <Btn ghost onClick={() => { setEditing(null); setImporting(false); setDevices(true); }}>Sender devices</Btn>
                  </>}>
         {error && <Empty>Couldn’t load your texts: {error}</Empty>}
+        {/* Only the panel's own Close or Done closes it, so a key on screen can't be lost to another button. */}
         {devices && <DevicesPanel onDone={() => setDevices(false)}/>}
         {editing && <TextForm text={editing === "new" ? null : editing} households={households.docs}
                               onDone={() => setEditing(null)}/>}
