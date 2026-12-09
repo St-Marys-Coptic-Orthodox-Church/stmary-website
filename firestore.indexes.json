@@ -46,7 +46,18 @@
   //     ]
   //   },
   // ]
-  "indexes": [],
+  // The sender-device claim (mcp/src/texts.ts): an owner's scheduled texts whose time has come.
+  "indexes": [
+    {
+      "collectionGroup": "textQueue",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "owner", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "sendAt", "order": "ASCENDING" }
+      ]
+    }
+  ],
   // Firestore deletes MCP sign-in records (mcp/src/oauth.ts, asUser.ts) within about a day
   // after expiresAt. Nothing queries expiresAt, so it needs no index.
   "fieldOverrides": [
