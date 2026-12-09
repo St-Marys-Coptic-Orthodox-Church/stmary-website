@@ -8,6 +8,7 @@ import { HealthView } from "./tools/HealthView";
 import { IntakeView } from "./tools/IntakeView";
 import { MapView } from "./tools/MapView";
 import { SublistsView } from "./tools/SublistsView";
+import { TextsView } from "./tools/TextsView";
 
 const GROUP = "Directory";
 
@@ -61,6 +62,13 @@ export function toolViews(role: Role): CMSView[] {
         icon: "checklist",
         group: GROUP,
         view: <SublistsView/>
+    }, {
+        path: "directory/texts",
+        name: "Texts",
+        description: "Your scheduled texts, sent from your own number",
+        icon: "sms",
+        group: GROUP,
+        view: <TextsView/>
     });
     return views;
 }
