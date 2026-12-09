@@ -47,5 +47,32 @@
   //   },
   // ]
   "indexes": [],
-  "fieldOverrides": []
+  // Firestore deletes MCP sign-in records (mcp/src/oauth.ts, asUser.ts) within about a day
+  // after expiresAt. Nothing queries expiresAt, so it needs no index.
+  "fieldOverrides": [
+    {
+      "collectionGroup": "mcpAuthRequests",
+      "fieldPath": "expiresAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "mcpCodes",
+      "fieldPath": "expiresAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "mcpTokens",
+      "fieldPath": "expiresAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "mcpGrants",
+      "fieldPath": "expiresAt",
+      "ttl": true,
+      "indexes": []
+    }
+  ]
 }
