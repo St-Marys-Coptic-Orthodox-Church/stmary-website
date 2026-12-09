@@ -82,6 +82,15 @@ describe("text queue", () => {
     await assertFails(updateDoc(doc(db("priest"), "textQueue", "t1"), { owner: people.other }));
   });
 
+  test("a sent text stays sent, but can be marked sent again or deleted", async () => {
+    const fs = db("priest");
+    await assertSucceeds(updateDoc(doc(fs, "textQueue", "t1"), { status: "sent", sentAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(fs, "textQueue", "t1"), { status: "scheduled" }));
+    await assertFails(updateDoc(doc(fs, "textQueue", "t1"), { status: "cancelled" }));
+    await assertSucceeds(updateDoc(doc(fs, "textQueue", "t1"), { status: "sent", sentAt: serverTimestamp() }));
+    await assertSucceeds(deleteDoc(doc(fs, "textQueue", "t1")));
+  });
+
   test("texts must be well formed", async () => {
     const fs = db("priest");
     await assertFails(setDoc(doc(fs, "textQueue", "x1"), text(people.priest, { status: "queued" })));
