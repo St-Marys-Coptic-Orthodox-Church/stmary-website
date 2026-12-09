@@ -40,6 +40,8 @@ export type Text = {
     sentAt?: Date | null;
     error?: string;
     attempts?: number;
+    /** For a birthday text: birthdayTextKey(person, date), so it's never queued twice. */
+    about?: string;
 };
 
 /**

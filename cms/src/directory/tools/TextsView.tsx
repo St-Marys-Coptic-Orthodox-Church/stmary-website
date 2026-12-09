@@ -8,12 +8,14 @@ import { canTextHere } from "../device";
 import { fmtPhone, fullName, isoDay, live } from "../people";
 import { COLLECTIONS, type Household } from "../types";
 import {
-    LATE_HOURS, localDate, type NewText, parseTextCsv, smsHref, STUCK_MINUTES, TEXT_CSV_HEAD, TEXT_TABS,
-    type Text, textablePhone, textKey, TEXTS_COLLECTION, type TextSource, type TextState, textState, type TextTab
+    LATE_HOURS, localDate, parseTextCsv, smsHref, STUCK_MINUTES, TEXT_CSV_HEAD, TEXT_TABS,
+    type Text, textablePhone, textKey, TEXTS_COLLECTION, type TextState, textState, type TextTab
 } from "../texts";
 import { toCSV } from "../csv";
 import { useLive, useMe } from "./data";
 import { DevicesPanel } from "./TextDevices";
+import { newDoc } from "./textData";
+import { BirthdaysView } from "./TextBirthdays";
 import { Btn, download, Empty, inputClass, Note, Page, Panel, useRun } from "./ui";
 
 const db = () => getFirestore();
@@ -39,11 +41,6 @@ function useMyTexts(email: string) {
     return state;
 }
 
-const newDoc = (owner: string, t: NewText & { hid?: string; personId?: string; note?: string }, source: TextSource): DocumentData => ({
-    owner, phone: fmtPhone(t.phone), body: t.body.trim(), sendAt: Timestamp.fromDate(t.sendAt), status: "scheduled", source,
-    toName: (t.toName || "").trim(), hid: t.hid || "", personId: t.personId || "", note: (t.note || "").trim(),
-    attempts: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp()
-});
 
 const patch = (id: string, fields: DocumentData) => updateDoc(ref(id), { ...fields, updatedAt: serverTimestamp() });
 const MARK_SENT = { status: "sent", sentAt: serverTimestamp(), error: "" };
@@ -77,7 +74,7 @@ export function TextsView() {
     const run = useRun();
     const { texts, loading, error } = useMyTexts(me.email);
     const households = useLive<Household>(COLLECTIONS.households);
-    const [tab, setTab] = useState<TextTab>("upcoming");
+    const [tab, setTab] = useState<TextTab | "birthdays">("upcoming");
     const [editing, setEditing] = useState<Text | "new" | null>(null);
     const [importing, setImporting] = useState(false);
     const [devices, setDevices] = useState(false);
@@ -90,7 +87,7 @@ export function TextsView() {
     const counts = Object.fromEntries(TEXT_TABS.map(([id, , states]) =>
         [id, withState.filter(x => (states as readonly TextState[]).includes(x.s)).length])) as Record<TextTab, number>;
     const shown = useMemo(() => {
-        const states = TEXT_TABS.find(x => x[0] === tab)![2] as readonly TextState[];
+        const states = (TEXT_TABS.find(x => x[0] === tab)?.[2] ?? []) as readonly TextState[];
         const list = withState.filter(x => states.includes(x.s));
         const dir = tab === "upcoming" || tab === "attention" ? 1 : -1;
         return list.sort((a, b) => dir * (a.t.sendAt.getTime() - b.t.sendAt.getTime()));
@@ -136,7 +133,10 @@ export function TextsView() {
                 <Btn key={id} ghost={tab !== id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
                     {label} <span className="opacity-70 ml-1">{counts[id]}</span>
                 </Btn>)}
+            <Btn ghost={tab !== "birthdays"} role="tab" aria-selected={tab === "birthdays"} onClick={() => setTab("birthdays")}>Birthdays</Btn>
         </div>
+
+        {tab === "birthdays" ? <BirthdaysView texts={texts} textsLoading={loading} textsError={error} households={households} today={isoDay(now)}/> : <>
 
         {canBulk && visiblePicked.length > 0 && <Panel>
             <div className="flex flex-wrap items-center gap-2">
@@ -160,6 +160,7 @@ export function TextsView() {
                                                       onEdit={() => { setImporting(false); setEditing(t); }}/>)}
                 </ul>
             </Panel>}
+        </>}
     </Page>;
 }
 
