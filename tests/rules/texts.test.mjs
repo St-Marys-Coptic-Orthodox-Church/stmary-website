@@ -82,13 +82,48 @@ describe("text queue", () => {
     await assertFails(updateDoc(doc(db("priest"), "textQueue", "t1"), { owner: people.other }));
   });
 
-  test("a sent text stays sent, but can be marked sent again or deleted", async () => {
+  test("a sent text stays sent and its content can't change, though it can be deleted", async () => {
     const fs = db("priest");
     await assertSucceeds(updateDoc(doc(fs, "textQueue", "t1"), { status: "sent", sentAt: serverTimestamp() }));
     await assertFails(updateDoc(doc(fs, "textQueue", "t1"), { status: "scheduled" }));
     await assertFails(updateDoc(doc(fs, "textQueue", "t1"), { status: "cancelled" }));
+    await assertFails(updateDoc(doc(fs, "textQueue", "t1"), { body: "Edited after send" }));
+    await assertFails(updateDoc(doc(fs, "textQueue", "t1"), { phone: "(630) 555-0199" }));
     await assertSucceeds(updateDoc(doc(fs, "textQueue", "t1"), { status: "sent", sentAt: serverTimestamp() }));
     await assertSucceeds(deleteDoc(doc(fs, "textQueue", "t1")));
+  });
+
+  test("an in-flight claimed text can only be marked sent until stuck (>30 minutes)", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const fs = ctx.firestore();
+      await setDoc(doc(fs, "textQueue", "c_fresh"), {
+        ...text(people.priest), status: "claimed", claimedAt: Timestamp.now(), createdAt: Timestamp.now(), updatedAt: Timestamp.now(),
+      });
+      await setDoc(doc(fs, "textQueue", "c_stuck"), {
+        ...text(people.priest), status: "claimed", claimedAt: Timestamp.fromMillis(Date.now() - 31 * 60_000),
+        createdAt: Timestamp.now(), updatedAt: Timestamp.now(),
+      });
+      await setDoc(doc(fs, "textQueue", "c_null"), {
+        ...text(people.priest), status: "claimed", claimedAt: null, createdAt: Timestamp.now(), updatedAt: Timestamp.now(),
+      });
+    });
+
+    const fs = db("priest");
+    await assertFails(updateDoc(doc(fs, "textQueue", "c_fresh"), { status: "scheduled", claimedAt: null }));
+    await assertFails(updateDoc(doc(fs, "textQueue", "c_fresh"), { status: "cancelled" }));
+    await assertFails(updateDoc(doc(fs, "textQueue", "c_fresh"), { body: "Changed while sending" }));
+    await assertSucceeds(updateDoc(doc(fs, "textQueue", "c_fresh"), { status: "sent", sentAt: serverTimestamp() }));
+
+    await assertSucceeds(updateDoc(doc(fs, "textQueue", "c_stuck"), { status: "scheduled", claimedAt: null, lateOk: true }));
+    await assertSucceeds(updateDoc(doc(fs, "textQueue", "c_null"), { status: "cancelled" }));
+  });
+
+  test("admins can manage their own queue too", async () => {
+    const fs = db("admin");
+    await assertSucceeds(setDoc(doc(fs, "textQueue", "a1"), text(people.admin)));
+    await assertSucceeds(getDocs(query(collection(fs, "textQueue"), where("owner", "==", people.admin))));
+    await assertSucceeds(updateDoc(doc(fs, "textQueue", "a1"), { lateOk: true }));
+    await assertSucceeds(deleteDoc(doc(fs, "textQueue", "a1")));
   });
 
   test("texts must be well formed", async () => {

@@ -22,9 +22,10 @@ const toDate = (v: unknown) => (v instanceof Timestamp ? v.toDate() : null);
 
 /** Your texts, live. The rules only allow a list filtered to your own email. */
 function useMyTexts(email: string) {
-    const [state, setState] = useState<{ texts: Text[]; loading: boolean; error?: string }>({ texts: [], loading: true });
+    const [state, setState] = useState<{ texts: Text[]; loading: boolean; error?: string }>({ texts: [], loading: !!email });
     useEffect(() => {
-        if (!email) return;
+        if (!email) { setState({ texts: [], loading: false }); return; }
+        setState(s => ({ ...s, loading: true, error: undefined }));
         return onSnapshot(query(collection(db(), TEXTS_COLLECTION), where("owner", "==", email)),
             snap => setState({
                 loading: false,
@@ -39,7 +40,7 @@ function useMyTexts(email: string) {
 }
 
 const newDoc = (owner: string, t: NewText & { hid?: string; personId?: string; note?: string }, source: TextSource): DocumentData => ({
-    owner, phone: t.phone.trim(), body: t.body.trim(), sendAt: Timestamp.fromDate(t.sendAt), status: "scheduled", source,
+    owner, phone: fmtPhone(t.phone), body: t.body.trim(), sendAt: Timestamp.fromDate(t.sendAt), status: "scheduled", source,
     toName: (t.toName || "").trim(), hid: t.hid || "", personId: t.personId || "", note: (t.note || "").trim(),
     attempts: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp()
 });
@@ -94,9 +95,21 @@ export function TextsView() {
         const dir = tab === "upcoming" || tab === "attention" ? 1 : -1;
         return list.sort((a, b) => dir * (a.t.sendAt.getTime() - b.t.sendAt.getTime()));
     }, [withState, tab]);
-    useEffect(() => setPicked(new Set()), [tab]);
+    const canBulk = tab === "upcoming" || tab === "attention";
+    const shownIds = useMemo(() => new Set(shown.map(x => x.t.id)), [shown]);
+    const stateById = useMemo(() => new Map(shown.map(x => [x.t.id, x.s])), [shown]);
+    const visiblePicked = useMemo(() => (canBulk ? [...picked].filter(id => shownIds.has(id)) : []), [canBulk, picked, shownIds]);
+    const cancellablePicked = useMemo(() => visiblePicked.filter(id => stateById.get(id) !== "sending"), [visiblePicked, stateById]);
+    useEffect(() => {
+        if (!canBulk) { setPicked(p => (p.size ? new Set() : p)); return; }
+        setPicked(p => {
+            const next = new Set([...p].filter(id => shownIds.has(id)));
+            return next.size === p.size ? p : next;
+        });
+    }, [canBulk, shownIds]);
 
-    const bulk = (fields: DocumentData, ok: string) => run(() => patchMany([...picked], fields), ok).then(done => done && setPicked(new Set()));
+    const bulk = (ids: string[], fields: DocumentData, ok: string) =>
+        run(() => patchMany(ids, fields), ok).then(done => done && setPicked(new Set()));
 
     return <Page title="Texts"
                  sub={`Your own scheduled texts. They go out from your number: tap Text on your phone, or let a sender device send them. Texts more than ${LATE_HOURS} hours late wait for your approval.`}
@@ -108,8 +121,8 @@ export function TextsView() {
         {error && <Empty>Couldn’t load your texts: {error}</Empty>}
         {/* Only the panel's own Close or Done closes it, so a key on screen can't be lost to another button. */}
         {devices && <DevicesPanel onDone={() => setDevices(false)}/>}
-        {editing && <TextForm text={editing === "new" ? null : editing} households={households.docs}
-                              onDone={() => setEditing(null)}/>}
+        {editing && <TextForm key={editing === "new" ? "new" : editing.id} text={editing === "new" ? null : editing}
+                              households={households.docs} onDone={() => setEditing(null)}/>}
         {importing && <ImportPanel existing={new Set(texts.filter(t => t.status !== "cancelled").map(textKey))}
                                    onDone={() => setImporting(false)}/>}
         {counts.attention > 0 && tab !== "attention" &&
@@ -125,24 +138,24 @@ export function TextsView() {
                 </Btn>)}
         </div>
 
-        {picked.size > 0 && <Panel>
+        {canBulk && visiblePicked.length > 0 && <Panel>
             <div className="flex flex-wrap items-center gap-2">
-                <span>{picked.size} selected</span>
-                <Btn onClick={() => bulk(MARK_SENT, "Marked as sent")}>Mark sent</Btn>
-                {tab !== "cancelled" && <Btn ghost onClick={() => bulk(CANCEL, "Cancelled")}>Cancel texts</Btn>}
+                <span>{visiblePicked.length} selected</span>
+                <Btn onClick={() => bulk(visiblePicked, MARK_SENT, "Marked as sent")}>Mark sent</Btn>
+                {cancellablePicked.length > 0 && <Btn ghost onClick={() => bulk(cancellablePicked, CANCEL, "Cancelled")}>Cancel texts</Btn>}
                 <Btn ghost onClick={() => setPicked(new Set())}>Clear</Btn>
             </div>
         </Panel>}
 
         {loading ? <Empty>Loading…</Empty> : !shown.length ? <Empty>No texts here.</Empty> :
             <Panel>
-                <label className="flex items-center gap-2 text-sm">
-                    <input type="checkbox" checked={picked.size === shown.length}
+                {canBulk && <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={shown.length > 0 && visiblePicked.length === shown.length}
                            onChange={e => setPicked(e.target.checked ? new Set(shown.map(x => x.t.id)) : new Set())}/>
                     Select all {shown.length}
-                </label>
+                </label>}
                 <ul className="flex flex-col divide-y divide-surface-200 dark:divide-surface-700">
-                    {shown.map(({ t, s }) => <TextRow key={t.id} t={t} s={s} picked={picked.has(t.id)}
+                    {shown.map(({ t, s }) => <TextRow key={t.id} t={t} s={s} canPick={canBulk} picked={picked.has(t.id)}
                                                       onPick={on => setPicked(p => { const n = new Set(p); if (on) n.add(t.id); else n.delete(t.id); return n; })}
                                                       onEdit={() => { setImporting(false); setEditing(t); }}/>)}
                 </ul>
@@ -150,14 +163,14 @@ export function TextsView() {
     </Page>;
 }
 
-function TextRow({ t, s, picked, onPick, onEdit }: { t: Text; s: TextState; picked: boolean; onPick: (on: boolean) => void; onEdit: () => void }) {
+function TextRow({ t, s, canPick, picked, onPick, onEdit }: { t: Text; s: TextState; canPick: boolean; picked: boolean; onPick: (on: boolean) => void; onEdit: () => void }) {
     const run = useRun();
     const [label, chip] = STATE_LABEL[s];
     const open = s !== "sent" && s !== "cancelled";
     const copy = () => run(() => navigator.clipboard.writeText(t.body), "Message copied. Send it, then mark it sent.");
     return <li className="py-3 flex flex-wrap items-start gap-3">
-        <input type="checkbox" className="mt-1" checked={picked} onChange={e => onPick(e.target.checked)}
-               aria-label={"Select the text to " + (t.toName || t.phone)}/>
+        {canPick && <input type="checkbox" className="mt-1" checked={picked} onChange={e => onPick(e.target.checked)}
+               aria-label={"Select the text to " + (t.toName || t.phone)}/>}
         <div className="flex-1 min-w-56 flex flex-col gap-1">
             <div className="flex flex-wrap items-baseline gap-2">
                 <b>{t.toName || fmtPhone(t.phone)}</b>
@@ -172,7 +185,7 @@ function TextRow({ t, s, picked, onPick, onEdit }: { t: Text; s: TextState; pick
             {t.note && <Note>Note: {t.note}</Note>}
         </div>
         <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
-            {open && canTextHere() && textablePhone(t.phone) &&
+            {open && s !== "sending" && canTextHere() && textablePhone(t.phone) &&
                 <a className="text-sm text-primary underline px-2 pointer-coarse:py-3" href={smsHref(t.phone, t.body)}>Text</a>}
             {open && <Btn ghost onClick={copy}>Copy</Btn>}
             {s === "late" && <Btn onClick={() => run(() => patch(t.id, { lateOk: true }), "Approved: it will go out now")}>Approve late</Btn>}
@@ -180,7 +193,7 @@ function TextRow({ t, s, picked, onPick, onEdit }: { t: Text; s: TextState; pick
             {open && <Btn ghost={s !== "stuck"} onClick={() => run(() => patch(t.id, MARK_SENT), "Marked as sent")}>Mark sent</Btn>}
             {(s === "upcoming" || s === "due" || s === "late" || s === "failed") && <Btn ghost onClick={onEdit}>Edit</Btn>}
             {open && s !== "sending" && <Btn ghost onClick={() => run(() => patch(t.id, CANCEL), "Cancelled")}>Cancel</Btn>}
-            {s === "cancelled" && <Btn ghost onClick={() => run(() => patch(t.id, { status: "scheduled" }), "Back in the queue")}>Restore</Btn>}
+            {s === "cancelled" && <Btn ghost onClick={() => run(() => patch(t.id, { status: "scheduled", error: "", claimedAt: null, lateOk: false }), "Back in the queue")}>Restore</Btn>}
             {!open && <Btn ghost onClick={() => window.confirm("Delete this text for good?") && run(() => deleteDoc(ref(t.id)), "Deleted")}>Delete</Btn>}
         </div>
     </li>;
@@ -192,10 +205,13 @@ type PersonPick = { label: string; toName: string; phone: string; hid: string; p
 function TextForm({ text, households, onDone }: { text: Text | null; households: Household[]; onDone: () => void }) {
     const me = useMe();
     const run = useRun();
-    const tomorrow = new Date(Date.now() + 86_400_000);
-    const [f, setF] = useState({
-        who: text?.toName || "", phone: text?.phone || "", body: text?.body || "", note: text?.note || "",
-        at: inputValue(text?.sendAt ?? localDate(isoDay(tomorrow), "09:00")), hid: text?.hid || "", personId: text?.personId || ""
+    const [f, setF] = useState(() => {
+        const now = new Date();
+        const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+        return {
+            who: text?.toName || "", phone: text?.phone || "", body: text?.body || "", note: text?.note || "",
+            at: inputValue(text?.sendAt ?? localDate(isoDay(tomorrow), "09:00")), hid: text?.hid || "", personId: text?.personId || ""
+        };
     });
     const people = useMemo<PersonPick[]>(() => households.filter(h => !h.archived).flatMap(h => (h.people || [])
         .filter(p => live(p) && textablePhone(p.phone || ""))
@@ -209,16 +225,22 @@ function TextForm({ text, households, onDone }: { text: Text | null; households:
 
     const save = () => run(async () => {
         const sendAt = new Date(f.at);
+        if (f.who.trim().length > 200) throw new Error("The name is over 200 characters.");
         if (!textablePhone(f.phone)) throw new Error("Enter a 10-digit phone number.");
         if (!f.body.trim()) throw new Error("Write the message.");
         if (f.body.length > 2000) throw new Error("The message is over 2,000 characters.");
+        if (f.note.trim().length > 2000) throw new Error("The note is over 2,000 characters.");
         if (isNaN(sendAt.getTime())) throw new Error("Choose when to send it.");
         const t = { toName: f.who, phone: f.phone, body: f.body, sendAt, hid: f.hid, personId: f.personId, note: f.note };
         if (!text) await addDoc(collection(db(), TEXTS_COLLECTION), newDoc(me.email, t, "manual"));
         else {
-            const d = newDoc(me.email, t, text.source || "manual");
-            // An edit puts a failed or late text back in the queue with its new time.
-            await patch(text.id, { toName: d.toName, phone: d.phone, body: d.body, sendAt: d.sendAt, hid: d.hid, personId: d.personId, note: d.note, status: "scheduled", error: "", lateOk: false });
+            const sendAtUnchanged = f.at === inputValue(text.sendAt);
+            const d = newDoc(me.email, { ...t, sendAt: sendAtUnchanged ? text.sendAt : sendAt }, text.source || "manual");
+            // An edit puts a failed or late text back in the queue, keeping late approval if sendAt is unchanged.
+            await patch(text.id, {
+                toName: d.toName, phone: d.phone, body: d.body, sendAt: d.sendAt, hid: d.hid, personId: d.personId,
+                note: d.note, status: "scheduled", claimedAt: null, error: "", lateOk: sendAtUnchanged ? !!text.lateOk : false
+            });
         }
         onDone();
     }, text ? "Saved" : "Added to the queue");
@@ -226,9 +248,9 @@ function TextForm({ text, households, onDone }: { text: Text | null; households:
     return <Panel title={text ? "Edit text" : "New text"}>
         <form className="grid gap-3 sm:grid-cols-2" onSubmit={e => { e.preventDefault(); save(); }}>
             <label className="flex flex-col gap-1 text-sm">To
-                <input className={inputClass} list="text-people" value={f.who} placeholder="Start typing a name"
+                <input className={inputClass} list="text-people" value={f.who} maxLength={200} placeholder="Start typing a name"
                        onChange={e => choose(e.target.value)}/>
-                <datalist id="text-people">{people.map(p => <option key={p.hid + p.personId} value={p.label}/>)}</datalist>
+                <datalist id="text-people">{people.map(p => <option key={`${p.hid}:${p.personId}`} value={p.label}/>)}</datalist>
             </label>
             <label className="flex flex-col gap-1 text-sm">Phone
                 <input className={inputClass} type="tel" value={f.phone} placeholder="(630) 555-0100"
@@ -238,7 +260,7 @@ function TextForm({ text, households, onDone }: { text: Text | null; households:
                 <input className={inputClass} type="datetime-local" value={f.at} onChange={e => setF({ ...f, at: e.target.value })}/>
             </label>
             <label className="flex flex-col gap-1 text-sm">Note to yourself (not sent)
-                <input className={inputClass} value={f.note} onChange={e => setF({ ...f, note: e.target.value })}/>
+                <input className={inputClass} value={f.note} maxLength={2000} onChange={e => setF({ ...f, note: e.target.value })}/>
             </label>
             <label className="flex flex-col gap-1 text-sm sm:col-span-2">Message
                 <textarea className={inputClass + " min-h-32"} value={f.body} maxLength={2000}
@@ -258,7 +280,7 @@ function ImportPanel({ existing, onDone }: { existing: Set<string>; onDone: () =
     const run = useRun();
     const [found, setFound] = useState<ReturnType<typeof parseTextCsv> | null>(null);
 
-    const read = async (file: File | undefined) => file && setFound(parseTextCsv(await file.text(), existing));
+    const read = (file: File | undefined) => file && run(async () => setFound(parseTextCsv(await file.text(), existing)));
     const add = () => run(async () => {
         const texts = found!.texts;
         for (let i = 0; i < texts.length; i += 400) {
@@ -267,7 +289,7 @@ function ImportPanel({ existing, onDone }: { existing: Set<string>; onDone: () =
             await b.commit();
         }
         onDone();
-    }, `Added ${found?.texts.length} texts`);
+    }, `Added ${found?.texts.length} text${found?.texts.length === 1 ? "" : "s"}`);
 
     return <Panel title="Import texts from a CSV">
         <Note>Columns: Name, Phone, Date, Time and Message. Time is optional (8:00 AM if empty). Texts already in your queue are skipped.</Note>
