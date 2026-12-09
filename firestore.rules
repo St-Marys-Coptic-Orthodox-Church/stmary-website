@@ -611,6 +611,30 @@ service cloud.firestore {
         && optDay(d, 'date');
     }
 
+    // A scheduled text (cms/src/directory/texts.ts). The owner is fixed: whoever made it.
+    function isValidText(d) {
+      return hasOnlyAllowedFields(d, ['owner', 'toName', 'phone', 'body', 'sendAt', 'status', 'source',
+          'hid', 'personId', 'note', 'lateOk', 'claimedAt', 'sentAt', 'error', 'attempts',
+          'createdAt', 'updatedAt'])
+        && reqStr(d, 'owner', 200)
+        && optStr(d, 'toName', 200)
+        && reqStr(d, 'phone', 30)
+        && reqStr(d, 'body', 2000)
+        && reqTimestamp(d, 'sendAt')
+        && 'status' in d && d.status in ['scheduled', 'claimed', 'sent', 'failed', 'cancelled']
+        && optEnum(d, 'source', ['manual', 'import', 'birthday'])
+        && optStr(d, 'hid', 100)
+        && optStr(d, 'personId', 100)
+        && optStr(d, 'note', 2000)
+        && optBool(d, 'lateOk')
+        && optTimestamp(d, 'claimedAt')
+        && optTimestamp(d, 'sentAt')
+        && optStr(d, 'error', 500)
+        && optNumberInRange(d, 'attempts', 0, 1000)
+        && optTimestamp(d, 'createdAt')
+        && optTimestamp(d, 'updatedAt');
+    }
+
     // ===============================================================
     // Rules
     // ===============================================================
@@ -764,6 +788,17 @@ service cloud.firestore {
     match /directoryHealth/{id} {
       allow read, delete: if isServant();
       allow create, update: if isServant() && isValidHealth(request.resource.data);
+    }
+
+    // Each clergy member's own text queue: only the owner reads or changes their texts, so
+    // lists must ask for owner == their email. Sender devices use the server, not these rules.
+    match /textQueue/{id} {
+      allow read, delete: if isClergy() && resource.data.owner == myEmail();
+      allow create: if isClergy() && isValidText(request.resource.data)
+        && request.resource.data.owner == myEmail();
+      allow update: if isClergy() && resource.data.owner == myEmail()
+        && isValidText(request.resource.data)
+        && request.resource.data.owner == myEmail();
     }
 
     // The CMS MCP server's sign-in records and audit log (mcp/src/config.ts COL):
