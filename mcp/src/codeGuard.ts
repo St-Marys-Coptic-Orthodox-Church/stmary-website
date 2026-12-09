@@ -13,6 +13,9 @@ const RISKY: [RegExp, string][] = [
     [/\bfetch\s*\(/g, "network requests (fetch)"],
     [/XMLHttpRequest|sendBeacon|\bWebSocket\b|\bEventSource\b/g, "network requests"],
     [/https?:\/\//g, "outside web addresses"],
+    // Protocol-relative addresses ("//evil.example") reach other sites as well.
+    [/["'`(]\s*\/\/[^\s/"'`)]/g, "outside web addresses"],
+    [/\bnew\s+Image\s*\(/g, "network requests (new Image)"],
     [/\beval\s*\(|new\s+Function\s*\(/g, "running code from text (eval)"],
     [/\bimport\s*\(/g, "loading code at runtime (import())"],
     [/dangerouslySetInnerHTML|\.innerHTML\s*=|\.outerHTML\s*=|insertAdjacentHTML/g, "raw HTML injection"],
