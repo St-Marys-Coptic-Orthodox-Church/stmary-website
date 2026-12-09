@@ -18,6 +18,9 @@ const NO_GITHUB = "CMS code changes aren't set up yet: the server has no GitHub 
 export const WEBSITE_COLLECTIONS = ["announcements", "events", "sermons", "articles", "pages", "staff", "gallery", "services"] as const;
 type Collection = typeof WEBSITE_COLLECTIONS[number];
 
+/** The date each collection's items must have (firestore.rules), to sort newest first in the query. */
+const DATED: Partial<Record<Collection, string>> = { announcements: "date", events: "startDate", sermons: "date", articles: "date" };
+
 const APPEARANCE = { theme: THEME, siteText: SITE_TEXT } as const;
 
 const reply = (value: unknown) => ({ content: [{ type: "text" as const, text: typeof value === "string" ? value : JSON.stringify(value, null, 2) }] });
@@ -65,13 +68,19 @@ export function registerTools(server: McpServer, caller: Caller) {
         },
         annotations: { readOnlyHint: true }
     }, async ({ collection, limit }) => {
-        const snap = await getFirestore().collection(collection).limit(500).get();
+        const col = getFirestore().collection(collection);
+        const dated = DATED[collection];
+        // Sort in the query where every item has the date; the rest are small, sorted here.
+        const snap = dated ? await col.orderBy(dated, "desc").limit(limit).get() : await col.limit(500).get();
         const items: Record<string, unknown>[] = snap.docs.map(d => ({ id: d.id, ...(plain(d.data()) as Record<string, unknown>) }));
-        const when = (x: Record<string, unknown>) => String(x.date ?? x.startDate ?? "");
-        items.sort((a, b) => when(b).localeCompare(when(a)));
+        if (!dated) {
+            const when = (x: Record<string, unknown>) => String(x.date ?? "");
+            items.sort((a, b) => when(b).localeCompare(when(a)));
+        }
         // Bodies can be long; the list shows the start only (get_content has all of it).
         const trimmed = items.slice(0, limit).map(x => typeof x.body === "string" && x.body.length > 300 ? { ...x, body: x.body.slice(0, 300) + "…" } : x);
-        return reply({ collection, count: snap.size, items: trimmed });
+        const count = (await col.count().get()).data().count;
+        return reply({ collection, count, items: trimmed });
     });
 
     server.registerTool("get_content", {
