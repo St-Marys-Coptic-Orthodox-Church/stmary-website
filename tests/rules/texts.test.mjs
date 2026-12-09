@@ -122,4 +122,12 @@ describe("sender devices", () => {
     await assertFails(setDoc(doc(db("servant"), "textDevices", "c".repeat(64)), device(people.servant)));
     await assertFails(setDoc(doc(db("priest"), "textDevices", "not-a-hash"), device(people.priest)));
   });
+
+  test("a new device's dates are the server's: added now, never checked in", async () => {
+    const fs = db("priest");
+    const past = Timestamp.fromDate(new Date("2020-01-01T00:00:00Z"));
+    await assertFails(setDoc(doc(fs, "textDevices", "d".repeat(64)), { ...device(people.priest), createdAt: past }));
+    await assertFails(setDoc(doc(fs, "textDevices", "e".repeat(64)), { owner: people.priest, name: "Mac mini" }));
+    await assertFails(setDoc(doc(fs, "textDevices", "f".repeat(64)), { ...device(people.priest), lastSeenAt: serverTimestamp() }));
+  });
 });

@@ -818,9 +818,12 @@ service cloud.firestore {
     // a device is removed and added again, never changed.
     match /textDevices/{hash} {
       allow read, delete: if isClergy() && resource.data.owner == myEmail();
+      // lastSeenAt is the server's to write, and createdAt is when it was really added.
       allow create: if isClergy() && hash.matches('^[0-9a-f]{64}$')
         && isValidDevice(request.resource.data)
-        && request.resource.data.owner == myEmail();
+        && request.resource.data.owner == myEmail()
+        && request.resource.data.createdAt == request.time
+        && !('lastSeenAt' in request.resource.data);
     }
 
     // The CMS MCP server's sign-in records and audit log (mcp/src/config.ts COL):
