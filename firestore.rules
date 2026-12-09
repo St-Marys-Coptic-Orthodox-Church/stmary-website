@@ -805,9 +805,12 @@ service cloud.firestore {
       allow read, delete: if isClergy() && resource.data.owner == myEmail();
       allow create: if isClergy() && isValidText(request.resource.data)
         && request.resource.data.owner == myEmail();
+      // Sent is final: a form or tab opened before a device sent the text can't put it back in
+      // the queue (which would send it again).
       allow update: if isClergy() && resource.data.owner == myEmail()
         && isValidText(request.resource.data)
-        && request.resource.data.owner == myEmail();
+        && request.resource.data.owner == myEmail()
+        && (resource.data.status != 'sent' || request.resource.data.status == 'sent');
     }
 
     // Sender devices for your texts. The CMS adds one by its key's hash and shows the key once;
