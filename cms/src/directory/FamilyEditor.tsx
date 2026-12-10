@@ -4,6 +4,7 @@ import type { Household, Person } from "./types";
 import { RANKS } from "./types";
 import { age, BANDS, fmtDate, gradeLabel, gradeNum, headOf, MONTHS, PARISHES, relLabel, RELS, STATUSES, statName } from "./people";
 import { familyParishes } from "./familyList";
+import { headCandidates } from "./health";
 import { inputClass } from "./tools/ui";
 
 // The Family tab of the family editor: "Address & settings" and the people on the left,
@@ -210,6 +211,9 @@ export function FamilyEditor({ value, setValue, context, disabled, error, showEr
     const item = (on: boolean) => "w-full text-left px-2.5 py-2 rounded-lg flex items-center gap-2.5 transition-colors "
         + (on ? "bg-primary/[0.08] dark:bg-primary/20" : "hover:bg-black/[0.04] dark:hover:bg-white/[0.05]");
     const errs = showError ? messages(error) : [];
+    const heirs = disabled ? [] : headCandidates(people);
+    const makeHead = (i: number) => setValue(people.map((p, j) =>
+        j === i ? { ...p, relation: "head" as const } : p.relation === "head" ? { ...p, relation: "other" as const } : p));
 
     return <div className="flex flex-col md:flex-row rounded-xl border border-black/[0.08] dark:border-white/[0.08] overflow-hidden my-2">
         <nav aria-label="Family and people" className="md:w-60 shrink-0 bg-black/[0.02] dark:bg-white/[0.03] border-b md:border-b-0 md:border-r border-black/[0.08] dark:border-white/[0.08] p-2.5">
@@ -248,6 +252,12 @@ export function FamilyEditor({ value, setValue, context, disabled, error, showEr
         <div ref={detail} className="flex-1 min-w-0 p-5 md:p-6 scroll-mt-4">
             {errs.length > 0 && <div role="alert" className="mb-5 rounded-lg border border-red-300 bg-red-50 dark:bg-red-950/40 dark:border-red-800 px-3 py-2 text-[13px] text-red-800 dark:text-red-300">
                 Please fix: {errs.join("; ")}
+            </div>}
+            {heirs.length > 0 && <div role="status" className="mb-5 rounded-lg border border-primary/30 bg-primary/5 dark:bg-primary/15 px-3 py-3 text-[13px]">
+                <Choice name="The head of household has reposed or moved away. Who is the new head?" value=""
+                        options={[["", "Choose…"], ...heirs.map((i): [string, string] =>
+                            [String(i), [people[i].first, people[i].last].filter(Boolean).join(" ") || "New person"])]}
+                        onChange={v => v !== "" && makeHead(Number(v))}/>
             </div>}
             {chosen
                 ? <PersonForm key={sel} p={chosen} set={patch => setPerson(sel as number, patch)} onRemove={() => removePerson(sel as number)} disabled={disabled}/>

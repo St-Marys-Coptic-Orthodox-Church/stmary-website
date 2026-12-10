@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { Household, Intake } from "./types";
 import {
-    checkFix, claimKey, H_LISTS, healthDocId, healthScan, hContact, hKid, hMsg, mergeDuplicate, setFamilyParish,
+    checkFix, claimKey, H_LISTS, healthDocId, headCandidates, healthScan, hContact, hKid, hMsg, mergeDuplicate, setFamilyParish,
     setHead, visibleLists
 } from "./health";
 
@@ -149,6 +149,16 @@ describe("messages", () => {
         expect(hKid({ id: "k", relation: "grandson" }, NOW)).toBe(true);
         expect(hKid({ id: "k", relation: "other", gradeOverride: 4 }, NOW)).toBe(true);
         expect(hKid({ id: "k", relation: "spouse" }, NOW)).toBe(false);
+    });
+});
+
+describe("choosing a new head", () => {
+    const head = { id: "a", relation: "head" as const }, son = { id: "", relation: "son" as const };
+    test("needed only when the head reposed or moved away and others remain", () => {
+        expect(headCandidates([{ ...head, status: "reposed" }, son, { id: "c", status: "moved" }])).toEqual([1]);
+        expect(headCandidates([{ ...head, status: "moved" }])).toEqual([]);
+        expect(headCandidates([head, son])).toEqual([]);
+        expect(headCandidates([son])).toEqual([]);
     });
 });
 

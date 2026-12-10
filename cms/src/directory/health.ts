@@ -304,6 +304,15 @@ export const setHead = (people: Person[], pid: string): Person[] =>
     people.map(p => p.id === pid ? { ...p, relation: "head" } : p.relation === "head" ? { ...p, relation: "other" } : p);
 
 /**
+ * Who could take over when the family's head has reposed or moved away: the other living
+ * members (by position, since someone just added has no id yet). Empty when nobody needs to.
+ */
+export function headCandidates(people: Person[]): number[] {
+    if (!people.some(p => p.relation === "head") || people.some(p => p.relation === "head" && live(p))) return [];
+    return people.flatMap((p, i) => live(p) ? [i] : []);
+}
+
+/**
  * "Same person": keep one record, copy over what it's missing from the
  * duplicate, and remove the duplicate. A family left with nobody is archived.
  * Returns the people (and archived flag) to save for each family touched.
