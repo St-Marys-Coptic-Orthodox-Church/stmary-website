@@ -21,6 +21,7 @@ import {
     SlidersHorizontal,
     User,
     UserCheck,
+    UserSearch,
     Users,
 } from "lucide-react";
 
@@ -51,6 +52,7 @@ export function NavIcon({ path, id }: { path: string; id?: string }) {
     if (key.includes("dashboard")) return <LayoutGrid {...ICON_PROPS}/>;
     if (key.includes("households") || key.includes("families")) return <Users {...ICON_PROPS}/>;
     if (key.includes("people")) return <User {...ICON_PROPS}/>;
+    if (key.includes("outsiders")) return <UserSearch {...ICON_PROPS}/>;
     if (key.includes("visits")) return <Heart {...ICON_PROPS}/>;
     if (key.includes("map")) return <Map {...ICON_PROPS}/>;
     if (key.includes("intake")) return <Inbox {...ICON_PROPS}/>;

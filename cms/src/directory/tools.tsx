@@ -6,6 +6,7 @@ import { DataView } from "./tools/DataView";
 import { FamiliesView } from "./FamiliesView";
 import { HealthView } from "./tools/HealthView";
 import { IntakeView } from "./tools/IntakeView";
+import { OutsidersView } from "./tools/OutsidersView";
 import { PeopleView } from "./PeopleView";
 import { MapView } from "./tools/MapView";
 import { SublistsView } from "./tools/SublistsView";
@@ -62,6 +63,13 @@ export function toolViews(role: Role): CMSView[] {
         icon: "move_to_inbox",
         group: GROUP,
         view: <IntakeView/>
+    }, {
+        path: "directory/outsiders",
+        name: "Not in the directory",
+        description: "People visited or given communion who have no record yet",
+        icon: "person_search",
+        group: GROUP,
+        view: <OutsidersView/>
     }, {
         path: "directory/sublists",
         name: "Sublists",

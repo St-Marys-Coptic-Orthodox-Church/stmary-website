@@ -12,14 +12,15 @@
 import { useEffect, useState } from "react";
 import {
     collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, getFirestore, onSnapshot, runTransaction, serverTimestamp, setDoc,
-    updateDoc, writeBatch, type DocumentData
+    updateDoc, writeBatch, type DocumentData, type DocumentReference, type Transaction
 } from "firebase/firestore";
 import { useAuthController } from "@firecms/core";
-import type { HealthMark, Household, Intake, PastoralLevels, Tier } from "../types";
+import type { HealthMark, Household, Intake, Outsider, PastoralLevels, Tier } from "../types";
 import { COLLECTIONS } from "../types";
 import { healthDocId } from "../health";
 import { withTier } from "../metrics";
-import { familyNameOf, isoDay } from "../people";
+import { familyNameOf, headOf, isoDay } from "../people";
+import { householdFromOutsider, visitsFromOutsider } from "../outsiders";
 import { householdFromIntake, mergeIntake } from "../matching";
 
 // The default app is created (and re-created) by useInitialiseFirebase, so
@@ -127,6 +128,56 @@ export async function intakeMerge(d: Intake, hid: string, email: string): Promis
 export async function intakeDismiss(d: Intake): Promise<void> {
     await updateDoc(doc(db(), COLLECTIONS.intake, d.id), { status: "dismissed", resolvedAt: new Date().toISOString() });
 }
+
+/** Add someone to "Not in the directory" by hand. */
+export async function outsiderAdd(v: { name: string; phone: string; note: string }, by: string): Promise<void> {
+    await setDoc(doc(collection(db(), COLLECTIONS.outsiders)), {
+        name: v.name.trim(), phone: v.phone.trim(), note: v.note.trim(),
+        source: "Added by hand", events: [], status: "open", createdAt: isoDay(), by
+    });
+}
+
+/** Mark someone as not a parishioner, or move them back to the list. */
+export async function outsiderStatus(id: string, status: "open" | "dismissed"): Promise<void> {
+    await updateDoc(doc(db(), COLLECTIONS.outsiders, id), { status, resolvedAt: status === "open" ? "" : isoDay() });
+}
+
+/**
+ * Move someone's visits onto a family and mark them resolved, all or nothing. Refuses an
+ * entry someone else already resolved, so visits are never added twice.
+ */
+async function outsiderResolve(id: string, status: "added" | "linked", email: string,
+    family: (tx: Transaction, o: Outsider) => Promise<{ ref: DocumentReference; personId: string; create?: DocumentData }>): Promise<string> {
+    return runTransaction(db(), async tx => {
+        const oref = doc(db(), COLLECTIONS.outsiders, id);
+        const snap = await tx.get(oref);
+        const o = { ...snap.data(), id } as Outsider;
+        if (!snap.exists() || (o.status || "open") !== "open") throw new Error("Someone has already dealt with this person.");
+        const { ref, personId, create } = await family(tx, o);
+        const visits = visitsFromOutsider(o, personId, email);
+        if (create) tx.set(ref, create);
+        for (const visit of visits) tx.set(doc(collection(ref, "visits")), visit);
+        tx.update(oref, { status, hid: ref.id, resolvedAt: isoDay() });
+        return ref.id;
+    });
+}
+
+/** Add someone as a new family, with their visits. Returns the family's id. */
+export const outsiderCreate = (id: string, email: string) => outsiderResolve(id, "added", email, async (_tx, o) => {
+    const h = householdFromOutsider(o, isoDay());
+    return {
+        ref: doc(collection(db(), COLLECTIONS.households)), personId: h.people[0].id,
+        create: { ...clean(h), familyName: familyNameOf(h.people), createdAt: serverTimestamp(), ...stamp(email) }
+    };
+});
+
+/** Link someone to a family already in the directory, moving their visits to its head. */
+export const outsiderLink = (id: string, hid: string, email: string) => outsiderResolve(id, "linked", email, async tx => {
+    const ref = doc(db(), COLLECTIONS.households, hid);
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw new Error("That family no longer exists.");
+    return { ref, personId: headOf(snap.data() as Household).id };
+});
 
 /** A new intake entry (e.g. from a CSV import sent to the queue). */
 export async function createIntake(d: Omit<Intake, "id">): Promise<void> {
