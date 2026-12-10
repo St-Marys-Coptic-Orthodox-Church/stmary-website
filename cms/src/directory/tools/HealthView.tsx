@@ -8,8 +8,8 @@ import {
     checkFix, claimKey, dismissLabel, type FixField, type GroupId, healthScan, type HealthItem, type HealthScan, hContact,
     hMsg, type ListId, mergeDuplicate, setFamilyParish, setHead, setPersonField, visibleLists
 } from "../health";
-import { famName, fmtDate, fullName, live, norm, PARISHES, phoneDigits } from "../people";
-import { zipLL } from "../geo";
+import { famName, fmtDate, fullName, live, PARISHES, phoneDigits } from "../people";
+import { repin } from "../geo";
 import { canTextHere } from "../device";
 import { patchHousehold, patchHouseholds, setHealthMark, useLive, useMe } from "./data";
 import { Btn, Empty, inputClass, Note, Page, Panel, useRun } from "./ui";
@@ -203,12 +203,8 @@ function Fix({ it, households }: { it: HealthItem; households: Household[] }) {
     if (it.fix === "addr") {
         const save = () => run(() => patchHousehold(h.id, me.email, cur => {
             if (!a.street.trim() || !a.zip.trim()) throw new Error("Enter the street and ZIP code.");
-            const moved = a.zip.trim() !== String(cur.zip || "").trim() || norm(a.street) !== norm(cur.street) || cur.lat == null;
-            const ll = moved ? zipLL(a.zip) : null;
-            return {
-                street: a.street.trim(), city: a.city.trim(), state: a.state.trim(), zip: a.zip.trim(),
-                ...(ll ? { lat: ll.lat, lng: ll.lng, geoPrecision: ll.geoPrecision || "" } : {})
-            };
+            const next = { street: a.street.trim(), city: a.city.trim(), state: a.state.trim(), zip: a.zip.trim() };
+            return { ...next, ...repin({ ...cur, ...next }, cur) };
         }), "Address saved");
         return <form className="flex flex-wrap gap-2 items-center" onSubmit={e => { e.preventDefault(); save(); }}>
             {(["street", "city", "state", "zip"] as const).map(k =>

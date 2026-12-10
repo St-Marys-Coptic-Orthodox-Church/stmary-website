@@ -3,7 +3,7 @@
  */
 import type { Household } from "./types";
 import { ZIPC } from "./zipc";
-import { live } from "./people";
+import { live, norm } from "./people";
 
 type LatLng = { lat?: number | string | null; lng?: number | string | null };
 
@@ -37,6 +37,21 @@ export function zipLL(zip: unknown, lat?: unknown, lng?: unknown):
 
 /** Whether a family has its own coordinates saved. */
 export const hasLocation = (h: LatLng) => hasCoord(h.lat) && hasCoord(h.lng);
+
+type Pinned = Partial<Pick<Household, "street" | "zip" | "lat" | "lng" | "geoPrecision">>;
+
+/**
+ * The map pin to save along with a family's address. When the street or ZIP changed, the old
+ * pin is wrong, so it moves to the ZIP code's center (or is cleared for a ZIP we don't know).
+ * A pin typed in by hand in the same save is kept. Returns {} when the pin stays as it is.
+ */
+export function repin(now: Pinned, was?: Pinned): Pinned {
+    const typed = !!was && ((now.lat ?? null) !== (was.lat ?? null) || (now.lng ?? null) !== (was.lng ?? null));
+    const moved = !!was && (norm(now.zip) !== norm(was.zip) || norm(now.street) !== norm(was.street));
+    if (typed || (hasLocation(now) && !moved)) return {};
+    const ll = zipLL(now.zip);
+    return { lat: ll.lat, lng: ll.lng, geoPrecision: ll.geoPrecision || "" };
+}
 
 /**
  * Where to put a family on the map: its saved coordinates, or its ZIP code's
