@@ -3,7 +3,8 @@ import { useFireCMSContext } from "@firecms/core";
 import type { EntityCustomView, EntityCustomViewParams } from "@firecms/core";
 import { fullName } from "./helpers";
 import { isoDay } from "./people";
-import type { PastoralLevels, Person, PersonLevel, Tier } from "./types";
+import { withTier } from "./metrics";
+import type { PastoralLevels, Person, Tier } from "./types";
 import { COLLECTIONS, TIERS } from "./types";
 import { tap } from "./tools/ui";
 
@@ -34,14 +35,8 @@ function LevelsPanel({ entity }: EntityCustomViewParams) {
     // As the old app did: set the tier, date it today, and add it to the history.
     const setTier = useCallback(async (personId: string, tier: Tier) => {
         if (!path || !levels) return;
-        const current = levels[personId];
-        if ((current?.tier ?? "") === tier) return;
-        const date = isoDay();
-        const next: PersonLevel = {
-            tier,
-            tierDate: date,
-            tierHistory: [...(current?.tierHistory ?? []), { tier, date }]
-        };
+        const next = withTier(levels[personId], tier, isoDay());
+        if (!next) return;
         setSaving(personId);
         try {
             // FireCMS writes with merge, so only this person's entry changes.

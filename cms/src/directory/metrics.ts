@@ -36,6 +36,12 @@ export type PersonRow = {
     level?: PersonLevel;
 };
 
+/** A level after setting a tier: dated today and added to the history. Null if it's already that tier. */
+export function withTier(level: PersonLevel | undefined, tier: Tier, date: Day): PersonLevel | null {
+    if ((level?.tier ?? "") === tier) return null;
+    return { tier, tierDate: date, tierHistory: [...(level?.tierHistory ?? []), { tier, date }] };
+}
+
 export type VisitRow = { household: Household; visit: Visit };
 
 /** `day` plus `n` days (negative to go back). Noon avoids daylight-saving edges. */

@@ -11,13 +11,14 @@
  */
 import { useEffect, useState } from "react";
 import {
-    collection, deleteDoc, doc, getDoc, getDocs, getFirestore, onSnapshot, runTransaction, serverTimestamp, setDoc,
+    collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, getFirestore, onSnapshot, runTransaction, serverTimestamp, setDoc,
     updateDoc, writeBatch, type DocumentData
 } from "firebase/firestore";
 import { useAuthController } from "@firecms/core";
 import type { HealthMark, Household, Intake, PastoralLevels, Tier } from "../types";
 import { COLLECTIONS } from "../types";
 import { healthDocId } from "../health";
+import { withTier } from "../metrics";
 import { familyNameOf, isoDay } from "../people";
 import { householdFromIntake, mergeIntake } from "../matching";
 
@@ -151,6 +152,51 @@ export async function loadTiers(hids: string[]): Promise<Record<string, Tier>> {
         for (const [pid, lv] of Object.entries(people)) if (lv?.tier) out[hid + ":" + pid] = lv.tier;
     }));
     return out;
+}
+
+/**
+ * Everyone's engagement tier, live, keyed "familyId:personId"; null until loaded. Clergy and
+ * admins only, so pass false for servants. One query for the whole parish.
+ */
+export function useLiveTiers(clergy: boolean): { tiers: Record<string, Tier> | null; error?: string } {
+    const [state, setState] = useState<{ tiers: Record<string, Tier> | null; error?: string }>({ tiers: null });
+    useEffect(() => {
+        if (!clergy) return;
+        return onSnapshot(collectionGroup(db(), "pastoral"), snap => {
+            const tiers: Record<string, Tier> = {};
+            for (const d of snap.docs) {
+                const hid = d.ref.parent.parent?.id;
+                for (const [pid, lv] of Object.entries((d.data() as PastoralLevels).people || {})) if (lv?.tier) tiers[hid + ":" + pid] = lv.tier;
+            }
+            setState({ tiers });
+        }, err => setState({ tiers: null, error: err.message }));
+    }, [clergy]);
+    return state;
+}
+
+/**
+ * Set (or clear, with "") the engagement tier of several people. Each family is its own
+ * transaction that reads the saved history first, so nobody's history is overwritten.
+ */
+export async function setTiers(who: { hid: string; pid: string }[], tier: Tier): Promise<void> {
+    const byFamily = new Map<string, string[]>();
+    for (const { hid, pid } of who) byFamily.set(hid, [...(byFamily.get(hid) ?? []), pid]);
+    const date = isoDay();
+    const results = await Promise.allSettled([...byFamily].map(([hid, pids]) => runTransaction(db(), async tx => {
+        const ref = doc(db(), COLLECTIONS.households, hid, "pastoral", "levels");
+        const saved = ((await tx.get(ref)).data() as PastoralLevels | undefined)?.people || {};
+        const people: PastoralLevels["people"] = {};
+        for (const pid of pids) {
+            const next = withTier(saved[pid], tier, date);
+            if (next) people[pid] = next;
+        }
+        if (Object.keys(people).length) tx.set(ref, { people }, { merge: true });
+    })));
+    const failed = results.filter(r => r.status === "rejected");
+    if (failed.length) {
+        console.error("Couldn't save some engagement tiers", failed);
+        throw new Error(`${failed.length} of ${results.length} families couldn’t be saved. Try those again.`);
+    }
 }
 
 const all = async (path: string) => (await getDocs(collection(db(), path))).docs.map(d => ({ id: d.id, ...d.data() }));
