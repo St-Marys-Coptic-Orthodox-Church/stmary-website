@@ -8,12 +8,14 @@ import {
     Heart,
     Image,
     Inbox,
+    KeyRound,
     LayoutGrid,
     ListChecks,
     Map,
     Megaphone,
     Mic,
     Palette,
+    PencilLine,
     Phone,
     Settings,
     Shield,
@@ -56,6 +58,8 @@ export function NavIcon({ path, id }: { path: string; id?: string }) {
     if (key.includes("visits")) return <Heart {...ICON_PROPS}/>;
     if (key.includes("map")) return <Map {...ICON_PROPS}/>;
     if (key.includes("intake")) return <Inbox {...ICON_PROPS}/>;
+    if (key.includes("directory/requests")) return <PencilLine {...ICON_PROPS}/>;
+    if (key.includes("directory/app-access")) return <KeyRound {...ICON_PROPS}/>;
     if (key.includes("health")) return <ShieldCheck {...ICON_PROPS}/>;
     if (key.includes("sublists")) return <ListChecks {...ICON_PROPS}/>;
     if (key.includes("directory/data")) return <Phone {...ICON_PROPS}/>;

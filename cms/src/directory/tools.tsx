@@ -2,6 +2,7 @@ import React from "react";
 import type { CMSView } from "@firecms/core";
 import type { Role } from "../roles";
 import { canSeePastoral } from "../roles";
+import { AppAccessView } from "./tools/AppAccessView";
 import { DataView } from "./tools/DataView";
 import { FamiliesView } from "./FamiliesView";
 import { HealthView } from "./tools/HealthView";
@@ -9,6 +10,7 @@ import { IntakeView } from "./tools/IntakeView";
 import { OutsidersView } from "./tools/OutsidersView";
 import { PeopleView } from "./PeopleView";
 import { MapView } from "./tools/MapView";
+import { RequestsView } from "./tools/RequestsView";
 import { SublistsView } from "./tools/SublistsView";
 import { TextsView } from "./tools/TextsView";
 
@@ -16,7 +18,7 @@ const GROUP = "Directory";
 
 /**
  * The directory's own pages, by role. Servants get families, people, Data Health,
- * the map and the phone list; clergy and admins get everything. Firestore rules enforce the same limits.
+ * the map and the phone list; clergy get everything but App access, which is for admins. Firestore rules enforce the same limits.
  */
 export function toolViews(role: Role): CMSView[] {
     const clergy = canSeePastoral(role);
@@ -64,6 +66,13 @@ export function toolViews(role: Role): CMSView[] {
         group: GROUP,
         view: <IntakeView/>
     }, {
+        path: "directory/requests",
+        name: "Change requests",
+        description: "Corrections suggested from other apps, waiting for review",
+        icon: "rate_review",
+        group: GROUP,
+        view: <RequestsView/>
+    }, {
         path: "directory/outsiders",
         name: "Not in the directory",
         description: "People visited or given communion who have no record yet",
@@ -84,6 +93,14 @@ export function toolViews(role: Role): CMSView[] {
         icon: "sms",
         group: GROUP,
         view: <TextsView/>
+    });
+    if (role === "admin") views.push({
+        path: "directory/app-access",
+        name: "App access",
+        description: "Keys that let other church apps read the directory and suggest corrections",
+        icon: "key",
+        group: GROUP,
+        view: <AppAccessView/>
     });
     return views;
 }
