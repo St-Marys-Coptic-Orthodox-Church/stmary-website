@@ -6,6 +6,8 @@ import { DataView } from "./tools/DataView";
 import { FamiliesView } from "./FamiliesView";
 import { HealthView } from "./tools/HealthView";
 import { IntakeView } from "./tools/IntakeView";
+import { OutsidersView } from "./tools/OutsidersView";
+import { PeopleView } from "./PeopleView";
 import { MapView } from "./tools/MapView";
 import { SublistsView } from "./tools/SublistsView";
 import { TextsView } from "./tools/TextsView";
@@ -13,9 +15,8 @@ import { TextsView } from "./tools/TextsView";
 const GROUP = "Directory";
 
 /**
- * Data Health, intake, map, sublists, phone list and import/export, by role.
- * Servants get Data Health, the map and the phone list; clergy and admins get
- * everything. Firestore rules enforce the same limits.
+ * The directory's own pages, by role. Servants get families, people, Data Health,
+ * the map and the phone list; clergy and admins get everything. Firestore rules enforce the same limits.
  */
 export function toolViews(role: Role): CMSView[] {
     const clergy = canSeePastoral(role);
@@ -26,6 +27,13 @@ export function toolViews(role: Role): CMSView[] {
         icon: "FamilyRestroom",
         group: GROUP,
         view: <FamiliesView clergy={clergy}/>
+    }, {
+        path: "directory/people",
+        name: "People",
+        description: clergy ? "Everyone in one list, with filters and engagement tiers" : "Everyone in one list, with filters",
+        icon: "people",
+        group: GROUP,
+        view: <PeopleView clergy={clergy}/>
     }, {
         path: "directory/health",
         name: "Data Health",
@@ -55,6 +63,13 @@ export function toolViews(role: Role): CMSView[] {
         icon: "move_to_inbox",
         group: GROUP,
         view: <IntakeView/>
+    }, {
+        path: "directory/outsiders",
+        name: "Not in the directory",
+        description: "People visited or given communion who have no record yet",
+        icon: "person_search",
+        group: GROUP,
+        view: <OutsidersView/>
     }, {
         path: "directory/sublists",
         name: "Sublists",

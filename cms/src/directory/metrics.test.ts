@@ -17,6 +17,7 @@ import {
     type Family
 } from "./metrics";
 import { famName, isoDay } from "./people";
+import { withTier } from "./metrics";
 
 const TODAY = "2026-12-06";
 
@@ -81,6 +82,16 @@ describe("tier counts", () => {
             }
         })]);
         expect(tierCounts(rows)).toEqual({ "Highly engaged": 0, Steady: 2, Drifting: 0, Disconnected: 0, "": 2 });
+    });
+});
+
+describe("setting a tier", () => {
+    it("dates it, adds to the history, and does nothing when it's already that tier", () => {
+        const level = { tier: "Steady" as const, tierDate: "2026-01-01", tierHistory: [{ tier: "Steady" as const, date: "2026-01-01" }] };
+        expect(withTier(level, "Drifting", "2026-12-10")).toEqual({ tier: "Drifting", tierDate: "2026-12-10",
+            tierHistory: [...level.tierHistory, { tier: "Drifting", date: "2026-12-10" }] });
+        expect(withTier(level, "Steady", "2026-12-10")).toBeNull();
+        expect(withTier(undefined, "", "2026-12-10")).toBeNull();
     });
 });
 

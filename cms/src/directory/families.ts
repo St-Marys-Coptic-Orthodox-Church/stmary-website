@@ -7,6 +7,7 @@ import { famName, isoDay } from "./people";
 import { accountsView } from "./AccountsView";
 import { levelsView } from "./LevelsView";
 import { prepareFamilySave } from "./familySave";
+import { repin } from "./geo";
 import { PersonField } from "./PersonField";
 import { FamilyField, FamilyPreview } from "./FamilyField";
 import { FamilyEditor } from "./FamilyEditor";
@@ -152,16 +153,17 @@ const personProperties = {
 
 /**
  * Before a family is saved: give new people an id, and record status changes
- * in each person's status history, as the old app's person form did.
+ * in each person's status history, as the old app's person form did. A changed
+ * address moves the map pin with it.
  */
 async function onFamilyPreSave({ values, previousValues, context, path, entityId }: EntityOnPreSaveProps<HouseholdDoc>) {
     // The family as it is now, in case a member changed it on the website
     // (linked, edited themselves, added a child) while this form was open.
     const stored = entityId
-        ? (await context.dataSource.fetchEntity<HouseholdDoc>({ path, entityId }))?.values?.people
+        ? (await context.dataSource.fetchEntity<HouseholdDoc>({ path, entityId }))?.values
         : undefined;
-    const saved = prepareFamilySave(values.people, previousValues?.people, isoDay(), uid, stored);
-    return { ...values, ...saved, updatedBy: emailOf(context.authController.user) || null };
+    const saved = prepareFamilySave(values.people, previousValues?.people, isoDay(), uid, stored?.people);
+    return { ...values, ...saved, ...repin(values, previousValues ?? stored), updatedBy: emailOf(context.authController.user) || null };
 }
 
 type VisitDoc = Omit<Visit, "id">;

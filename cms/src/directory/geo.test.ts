@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { Household } from "./types";
-import { hasLocation, miles, nearby, placeOf, withPlace, zipCenter, zipLL } from "./geo";
+import { hasLocation, miles, nearby, placeOf, repin, withPlace, zipCenter, zipLL } from "./geo";
 
 // Made-up families. ZIP centers come from the public table in zipc.ts.
 const fam = (id: string, extra: Partial<Household> = {}): Household =>
@@ -14,6 +14,23 @@ describe("miles", () => {
         expect(miles({ lat: 41.9, lng: -88 }, { lat: 41.9, lng: -88 })).toBe(0);
         expect(miles({ lat: null, lng: -88 }, { lat: 41.9, lng: -88 })).toBeNull();
         expect(miles({ lat: "", lng: -88 }, { lat: 41.9, lng: -88 })).toBeNull();
+    });
+});
+
+describe("moving the pin with the address", () => {
+    const was = { street: "1 Oak St", zip: "60067", lat: 42.1, lng: -88.03, geoPrecision: "" };
+
+    test("a new street or ZIP moves it to the ZIP's center; an unknown ZIP clears it", () => {
+        expect(repin({ ...was, zip: "60108" }, was)).toEqual({ lat: 41.948, lng: -88.078, geoPrecision: "zip" });
+        expect(repin({ ...was, street: "2 Elm St", zip: "60108" }, was)).toMatchObject({ geoPrecision: "zip" });
+        expect(repin({ ...was, zip: "00000" }, was)).toEqual({ lat: null, lng: null, geoPrecision: "" });
+    });
+    test("it stays when the address didn't really change, or when it was typed in by hand", () => {
+        expect(repin({ ...was, street: "1 OAK ST." }, was)).toEqual({});
+        expect(repin({ ...was, zip: "60108", lat: 41.9, lng: -88 }, was)).toEqual({});
+    });
+    test("a new family without a pin gets its ZIP's center", () => {
+        expect(repin({ zip: "60108" })).toMatchObject({ lat: 41.948, geoPrecision: "zip" });
     });
 });
 
