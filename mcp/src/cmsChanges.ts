@@ -141,6 +141,13 @@ async function reviewState(token: string, pr: number, sha: string) {
     return { checks, codeRabbitComments: openComments(comments) };
 }
 
+/** What a commit changes compared with main, for the AI to review. */
+async function diffFromMain(token: string, sha: string): Promise<string> {
+    const { files } = await gh<{ files: { filename: string; patch?: string }[] }>(token, `/repos/${REPO}/compare/main...${sha}`);
+    const diff = files.map(f => `--- ${f.filename}\n${f.patch ?? "(too large to show: compare it with read_cms_file)"}`).join("\n\n");
+    return diff.length > 60_000 ? `${diff.slice(0, 60_000)}\n(cut short: compare the rest with read_cms_file)` : diff;
+}
+
 const changes = () => getFirestore().collection(COL.changes);
 
 /** Commit files to a new branch (or an existing change's branch), open the PR, start the preview. */
@@ -197,7 +204,9 @@ export async function proposeChange(token: string, email: string, input: {
         pr, branch, sha: commit.sha, title: existing?.title ?? input.title, requestedBy: email, previewBuild,
         updatedAt: FieldValue.serverTimestamp()
     }, { merge: true });
-    return { pr, url: `https://github.com/${REPO}/pull/${pr}`, previewBuild, note: "Building the preview; this takes about 3 minutes. Use check_cms_change to get the preview link, the checks and CodeRabbit's review." };
+    // The PR exists by now, so a failed diff mustn't look like a failed proposal and cause a second one.
+    const diff = await diffFromMain(token, commit.sha).catch(() => "Not available: compare the files with read_cms_file, with and without pr.");
+    return { pr, url: `https://github.com/${REPO}/pull/${pr}`, previewBuild, diff, note: "Review the diff now, as described in propose_cms_change. The preview is building; this takes about 3 minutes. Use check_cms_change to get the preview link, the checks and CodeRabbit's review." };
 }
 
 export async function changeStatus(token: string, pr: number) {
