@@ -161,7 +161,7 @@ export function jsonErrors(err: unknown, _req: Request, res: Response, _next: Ne
 
 // shortcut: in-memory per instance and keyed by req.ip, which a client can vary through X-Forwarded-For
 // behind Hosting; move to a shared store or Cloud Armor if /texts or /directory-api is ever flooded.
-export const limiter = rateLimit({
+export const newLimiter = () => rateLimit({
     windowMs: 60_000,
     limit: 60,
     standardHeaders: "draft-8",
@@ -170,7 +170,7 @@ export const limiter = rateLimit({
 });
 
 export const textsRouter = express.Router();
-textsRouter.use(limiter, express.json({ limit: "10kb" }), device);
+textsRouter.use(newLimiter(), express.json({ limit: "10kb" }), device);
 textsRouter.post("/claim", claim);
 textsRouter.post("/:id/sent", report(true));
 textsRouter.post("/:id/failed", report(false));

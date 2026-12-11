@@ -1,7 +1,7 @@
 import express, { type NextFunction, type Request, type Response } from "express";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import * as logger from "firebase-functions/logger";
-import { bearerKey, e164, hashKey, jsonErrors, limiter, validId } from "./texts.js";
+import { bearerKey, e164, hashKey, jsonErrors, newLimiter, validId } from "./texts.js";
 
 // The directory API for other church apps. An admin makes each app a key in the CMS (App access
 // page) and picks whose details it sees, which fields, and whether it may suggest corrections:
@@ -41,7 +41,7 @@ function birthday(p: Person): string | null {
     return [p.bmonth + 1, p.bday].map(n => String(n).padStart(2, "0")).join("-");
 }
 
-/** Whether a key covers this person: current members of families that aren't archived, and only deacons for a deacons key. */
+/** Whether a key covers this person: current members of families that aren't archived, and for a deacons key only those with a deacon rank, chanter and up (who may be children). */
 export function covers(key: AppKey, h: Household, p: Person): boolean {
     if (h.archived || !p.id || p.status === "moved" || p.status === "reposed") return false;
     return key.scope === "everyone" || (key.scope === "deacons" && !!p.rank);
@@ -186,7 +186,8 @@ async function requestStatus(req: Request, res: Response) {
 }
 
 export const directoryRouter = express.Router();
-directoryRouter.use(limiter, express.json({ limit: "10kb" }), app);
+// Its own limit, so busy apps never hold up the text sender devices.
+directoryRouter.use(newLimiter(), express.json({ limit: "10kb" }), app);
 directoryRouter.get("/people", people);
 directoryRouter.post("/requests", suggest);
 directoryRouter.get("/requests/:id", requestStatus);
