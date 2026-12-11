@@ -110,35 +110,18 @@ async function previewUrl(pr: number): Promise<string | null> {
     return ch?.url ?? null;
 }
 
-type CheckRun = { id: number; name: string; status: string; conclusion: string | null; output: { title: string | null } };
-type ReviewComment = { user: { login: string } | null; path: string; line: number | null; body: string };
+type CheckRun = { id: number; name: string; status: string; conclusion: string | null };
 
-/** A CodeRabbit comment without its markup, hidden notes and folded "prompt for AI" section. */
-function commentText(body: string): string {
-    return body.replace(/<details>[\s\S]*/, "").replace(/<!--[\s\S]*?-->/g, "").replace(/<[^>]+>/g, "").replace(/\n{3,}/g, "\n\n").trim().slice(0, 1500);
-}
-
-/** CodeRabbit's comments on the PR's current code. Anyone can comment on a public repo, so only its own count. */
-export function openComments(comments: ReviewComment[]) {
-    return comments.filter(c => c.user?.login === "coderabbitai[bot]" && c.line !== null)
-        .map(c => ({ file: c.path, line: c.line, comment: commentText(c.body) }));
-}
-
-/** The PR's checks (CI and CodeRabbit), with the errors GitHub noted on failed ones, and CodeRabbit's comments. */
-async function reviewState(token: string, pr: number, sha: string) {
-    const [{ check_runs }, comments] = await Promise.all([
-        gh<{ check_runs: CheckRun[] }>(token, `/repos/${REPO}/commits/${sha}/check-runs?per_page=100`),
-        gh<ReviewComment[]>(token, `/repos/${REPO}/pulls/${pr}/comments?per_page=100`)
-    ]);
+/** The PR's checks, with the errors GitHub noted on failed ones. */
+async function checkResults(token: string, sha: string) {
+    const { check_runs } = await gh<{ check_runs: CheckRun[] }>(token, `/repos/${REPO}/commits/${sha}/check-runs?per_page=100`);
     const checks = await Promise.all(check_runs.map(async c => {
         const result = c.conclusion ?? c.status;
-        // Says why a check was skipped: CodeRabbit's free reviews run out, which isn't a clean review.
-        if (result === "neutral") return { name: c.name, result, reason: c.output.title };
         if (result !== "failure" && result !== "timed_out") return { name: c.name, result };
         const notes = await gh<{ path: string; start_line: number; message: string }[]>(token, `/repos/${REPO}/check-runs/${c.id}/annotations?per_page=20`);
         return { name: c.name, result, errors: notes.map(n => `${n.path}:${n.start_line} ${n.message.slice(0, 500)}`) };
     }));
-    return { checks, codeRabbitComments: openComments(comments) };
+    return { checks };
 }
 
 /** What a commit changes compared with main, for the AI to review. */
@@ -206,7 +189,7 @@ export async function proposeChange(token: string, email: string, input: {
     }, { merge: true });
     // The PR exists by now, so a failed diff mustn't look like a failed proposal and cause a second one.
     const diff = await diffFromMain(token, commit.sha).catch(() => "Not available: compare the files with read_cms_file, with and without pr.");
-    return { pr, url: `https://github.com/${REPO}/pull/${pr}`, previewBuild, diff, note: "Review the diff now, as described in propose_cms_change. The preview is building; this takes about 3 minutes. Use check_cms_change to get the preview link, the checks and CodeRabbit's review." };
+    return { pr, url: `https://github.com/${REPO}/pull/${pr}`, previewBuild, diff, note: "Review the diff now, as described in propose_cms_change. The preview is building; this takes about 3 minutes. Use check_cms_change to get the preview link and the checks." };
 }
 
 export async function changeStatus(token: string, pr: number) {
@@ -214,7 +197,7 @@ export async function changeStatus(token: string, pr: number) {
     if (!c) throw new Error(`PR #${pr} isn't a CMS change made with this tool.`);
     const pull = await gh<{ state: string; merged: boolean; mergeable_state: string; head: { sha: string } }>(token, `/repos/${REPO}/pulls/${pr}`);
     // The checks are extra: if GitHub won't give them, the build status still comes back.
-    const review = await reviewState(token, pr, pull.head.sha).catch(e => ({ checksUnavailable: (e as Error).message }));
+    const checks = await checkResults(token, pull.head.sha).catch(e => ({ checksUnavailable: (e as Error).message }));
     const preview = await buildState(c.previewBuild);
     const live = await buildState(c.liveBuild);
     return {
@@ -222,7 +205,7 @@ export async function changeStatus(token: string, pr: number) {
         state: pull.merged ? "merged" : pull.state,
         // GitHub's own answer, from main's ruleset. "unstable" is only an optional check not passing.
         ...(pull.state === "open" ? { requiredChecksPassed: ["clean", "unstable"].includes(pull.mergeable_state), mergeState: pull.mergeable_state } : {}),
-        ...review,
+        ...checks,
         preview: preview && { build: preview.status, ...(preview.status === "SUCCESS" ? { link: await previewUrl(pr), note: "Sign in with Chrome; Safari may refuse sign-in on preview links." } : {}), ...(preview.log ? { log: preview.log } : {}) },
         ...(live ? { live: { build: live.status, ...(live.log ? { log: live.log } : {}) } } : {})
     };
