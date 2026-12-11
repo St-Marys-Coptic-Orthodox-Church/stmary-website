@@ -61,6 +61,7 @@ export function HomeView() {
 
     return (
         <div className="w-full max-w-6xl mx-auto p-4 md:p-7 flex flex-col gap-8">
+            <p className="text-sm text-text-secondary dark:text-text-secondary-dark">Choose a section to open it.</p>
             {dirEntries.length > 0 && renderGrid("Directory", dirEntries)}
             {webEntries.length > 0 && renderGrid("Website content", webEntries)}
         </div>
