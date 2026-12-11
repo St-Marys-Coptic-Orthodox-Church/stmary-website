@@ -44,7 +44,7 @@ npm --prefix cms test      # CMS unit tests
 npm --prefix mcp test      # MCP server unit tests
 ```
 
-Every pull request runs these plus lint and builds (`.github/workflows/ci.yml`). CodeRabbit, a GitHub app, adds an AI review as advice; if it doesn't start by itself, comment `@coderabbitai review`.
+Every pull request runs these plus lint and builds (`.github/workflows/ci.yml`).
 
 ## Deploying
 

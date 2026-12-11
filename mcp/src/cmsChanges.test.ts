@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { buildScript, openComments } from "./cmsChanges.js";
+import { buildScript } from "./cmsChanges.js";
 
 const sha = "a".repeat(40);
 
@@ -19,11 +19,4 @@ test("the live build deploys only the CMS sites", () => {
 
 test("anything but a commit id is refused", () => {
     expect(() => buildScript("main; rm -rf /", "live")).toThrow();
-});
-
-test("only CodeRabbit's comments on current code are passed on, without their markup", () => {
-    const body = "<!-- hidden -->\n**<picture><img src=\"x\"></picture> Minor**\n\nHide the line.\n\n<details>\n<summary>Prompt</summary>\nDo this\n</details>";
-    const c = { user: { login: "coderabbitai[bot]" }, path: "cms/src/a.tsx", line: 4, body };
-    expect(openComments([c, { ...c, line: null }, { ...c, user: { login: "stranger" } }, { ...c, user: null }]))
-        .toEqual([{ file: "cms/src/a.tsx", line: 4, comment: "** Minor**\n\nHide the line." }]);
 });
