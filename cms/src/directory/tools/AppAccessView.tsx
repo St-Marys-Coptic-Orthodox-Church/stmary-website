@@ -19,7 +19,7 @@ type AppKey = {
     createdBy: string; createdAt?: Timestamp; lastUsedAt?: Timestamp;
 };
 
-const SCOPES: Record<Scope, string> = { deacons: "Deacons only", everyone: "Everyone, including children" };
+const SCOPES: Record<Scope, string> = { deacons: "Anyone with a deacon rank, chanter and up (may include children)", everyone: "Everyone, including children" };
 const FIELDS: [string, string][] = [["phone", "Phone"], ["email", "Email"], ["address", "Address"], ["birthday", "Birthday"],
     ["rank", "Deacon rank"], ["parish", "Sunday church"]];
 const fieldNames = (fields: string[]) => ["names", ...FIELDS.filter(([f]) => fields.includes(f)).map(([, label]) => label.toLowerCase())].join(", ");
@@ -78,7 +78,7 @@ function AddKey({ onAdded }: { onAdded: (k: { name: string; secret: string; canR
             <input className={inputClass + " " + phoneFull} value={name} placeholder="App name, e.g. Deacons app" aria-label="App name"
                    maxLength={100} onChange={e => setName(e.target.value)}/>
             <label className="flex flex-wrap items-center gap-2 text-sm">Who it sees
-                <select className={inputClass} value={scope} onChange={e => setScope(e.target.value as Scope)}>
+                <select className={inputClass + " max-w-full"} value={scope} onChange={e => setScope(e.target.value as Scope)}>
                     {Object.entries(SCOPES).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
                 </select>
             </label>
