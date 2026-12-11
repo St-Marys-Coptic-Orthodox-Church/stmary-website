@@ -151,17 +151,17 @@ const report = (sent: boolean) => async (req: Request, res: Response) => {
 };
 
 /** Errors as JSON, never Express's HTML page; body-parser's 4xx messages are safe to show. */
-function jsonErrors(err: unknown, _req: Request, res: Response, _next: NextFunction) {
+export function jsonErrors(err: unknown, _req: Request, res: Response, _next: NextFunction) {
     const e = err as { status?: number; expose?: boolean; message?: string };
     const status = typeof e.status === "number" && e.status >= 400 && e.status < 600 ? e.status : 500;
-    if (status >= 500) logger.error("Texts API error", { error: String(err) });
+    if (status >= 500) logger.error("API error", { error: String(err) });
     if (res.headersSent) return;
     res.status(status).json({ error: e.expose && e.message ? e.message : "Server error" });
 }
 
 // shortcut: in-memory per instance and keyed by req.ip, which a client can vary through X-Forwarded-For
-// behind Hosting; move to a shared store or Cloud Armor if /texts is ever flooded.
-const limiter = rateLimit({
+// behind Hosting; move to a shared store or Cloud Armor if /texts or /directory-api is ever flooded.
+export const newLimiter = () => rateLimit({
     windowMs: 60_000,
     limit: 60,
     standardHeaders: "draft-8",
@@ -170,7 +170,7 @@ const limiter = rateLimit({
 });
 
 export const textsRouter = express.Router();
-textsRouter.use(limiter, express.json({ limit: "10kb" }), device);
+textsRouter.use(newLimiter(), express.json({ limit: "10kb" }), device);
 textsRouter.post("/claim", claim);
 textsRouter.post("/:id/sent", report(true));
 textsRouter.post("/:id/failed", report(false));

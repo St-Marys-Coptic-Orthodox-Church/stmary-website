@@ -15,10 +15,10 @@ export const TEXTS_API = "https://admin-stmarychicago.web.app/texts";
 type Device = { id: string; name: string; createdAt?: Timestamp; lastSeenAt?: Timestamp };
 
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
-const newKey = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
+export const newKey = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
     .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-const sha256 = async (s: string) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
-const day = (t?: Timestamp) => t ? t.toDate().toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "never";
+export const sha256 = async (s: string) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
+export const day = (t?: Timestamp) => t ? t.toDate().toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "never";
 
 export function DevicesPanel({ onDone }: { onDone: () => void }) {
     const me = useMe();

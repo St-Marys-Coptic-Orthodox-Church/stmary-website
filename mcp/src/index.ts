@@ -10,6 +10,7 @@ import { MCP_URL, SITE } from "./config.js";
 import { approve, describeRequest, provider } from "./oauth.js";
 import { registerTools } from "./tools.js";
 import { textsRouter } from "./texts.js";
+import { directoryRouter } from "./directoryApi.js";
 
 // The CMS's MCP server, for the Claude and Grok custom connectors. Firebase Hosting
 // rewrites /mcp, the OAuth paths and /.well-known/* on the CMS site to this function, so
@@ -26,6 +27,9 @@ app.set("trust proxy", true);
 
 // Sender devices for the text queue (texts.ts), with their own keys rather than OAuth.
 app.use("/texts", textsRouter);
+
+// Other church apps reading the directory and suggesting corrections (directoryApi.ts), each with its own key.
+app.use("/directory-api", directoryRouter);
 
 app.use(mcpAuthRouter({
     provider,

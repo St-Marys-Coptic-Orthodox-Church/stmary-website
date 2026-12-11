@@ -70,6 +70,13 @@
           }
         },
         {
+          "source": "/directory-api/**",
+          "function": {
+            "functionId": "mcp",
+            "region": "us-central1"
+          }
+        },
+        {
           "source": "/oauth/**",
           "function": {
             "functionId": "mcp",

@@ -171,11 +171,42 @@ export type HealthMark = {
     date?: Day;
 };
 
+/** What another app may suggest changing: a person's phone and email, and the family's address. */
+export type RequestField = "phone" | "email" | "street" | "city" | "state" | "zip";
+export type RequestValues = Partial<Record<RequestField, string>>;
+
+/**
+ * Collection `directoryRequests`: corrections suggested through the directory API
+ * (mcp/src/directoryApi.ts). Only the server adds them; clergy and admins decide them.
+ */
+export type DirectoryRequest = {
+    id: string;
+    hid: string;
+    personId: string;
+    personName: string;
+    changes: RequestValues;
+    /** What the directory held when the request was sent. */
+    before: RequestValues;
+    note?: string;
+    /** Who noticed it, as the app says. */
+    reportedBy: string;
+    app: string;
+    status: "pending" | "approved" | "rejected";
+    createdAt?: { toDate(): Date };
+    decidedAt?: { toDate(): Date };
+    decidedBy?: string;
+    /** On approval: what was saved, and what it replaced. */
+    applied?: RequestValues;
+    replaced?: RequestValues;
+    reason?: string;
+};
+
 export const COLLECTIONS = {
     households: "households",
     tasks: "directoryTasks",
     sublists: "directorySublists",
     intake: "directoryIntake",
     outsiders: "directoryOutsiders",
-    health: "directoryHealth"
+    health: "directoryHealth",
+    requests: "directoryRequests"
 } as const;

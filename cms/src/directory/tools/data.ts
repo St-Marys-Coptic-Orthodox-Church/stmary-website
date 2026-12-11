@@ -15,13 +15,14 @@ import {
     updateDoc, writeBatch, type DocumentData, type DocumentReference, type Transaction
 } from "firebase/firestore";
 import { useAuthController } from "@firecms/core";
-import type { HealthMark, Household, Intake, Outsider, PastoralLevels, Tier } from "../types";
+import type { DirectoryRequest, HealthMark, Household, Intake, Outsider, PastoralLevels, RequestValues, Tier } from "../types";
 import { COLLECTIONS } from "../types";
 import { healthDocId } from "../health";
 import { withTier } from "../metrics";
 import { familyNameOf, headOf, isoDay } from "../people";
 import { householdFromOutsider, visitsFromOutsider } from "../outsiders";
 import { householdFromIntake, mergeIntake } from "../matching";
+import { applyRequest } from "../requests";
 
 // The default app is created (and re-created) by useInitialiseFirebase, so
 // look it up when it's needed, never at module load.
@@ -128,6 +129,32 @@ export async function intakeMerge(d: Intake, hid: string, email: string): Promis
 export async function intakeDismiss(d: Intake): Promise<void> {
     await updateDoc(doc(db(), COLLECTIONS.intake, d.id), { status: "dismissed", resolvedAt: new Date().toISOString() });
 }
+
+/** Decide a suggested correction that is still waiting; `decide` returns what else to save on it. */
+async function requestDecide(id: string, email: string, decide: (tx: Transaction, r: DirectoryRequest) => Promise<DocumentData>): Promise<void> {
+    await runTransaction(db(), async tx => {
+        const ref = doc(db(), COLLECTIONS.requests, id);
+        const r = (await tx.get(ref)).data() as DirectoryRequest | undefined;
+        if (r?.status !== "pending") throw new Error("Someone has already decided this one.");
+        tx.update(ref, { ...await decide(tx, r), decidedBy: email, decidedAt: serverTimestamp() });
+    });
+}
+
+/**
+ * Save a correction to the family and mark it approved, all or nothing. `values` is what to save
+ * (the reviewer may have edited it), and `seen` is what the directory held on their screen.
+ */
+export const requestApprove = (id: string, values: RequestValues, seen: RequestValues, email: string) =>
+    requestDecide(id, email, async (tx, r) => {
+        const href = doc(db(), COLLECTIONS.households, r.hid);
+        const snap = await tx.get(href);
+        if (!snap.exists()) throw new Error("That family no longer exists.");
+        tx.update(href, { ...clean(applyRequest({ ...snap.data(), id: r.hid } as Household, r.personId, values, seen)), ...stamp(email) });
+        return { status: "approved", applied: values, replaced: seen };
+    });
+
+export const requestReject = (id: string, reason: string, email: string) =>
+    requestDecide(id, email, async () => ({ status: "rejected", reason: reason.trim() }));
 
 /** Add someone to "Not in the directory" by hand. */
 export async function outsiderAdd(v: { name: string; phone: string; note: string }, by: string): Promise<void> {
@@ -268,8 +295,9 @@ export async function loadBackup(onProgress?: (done: number, total: number) => v
         withPrivate.push({ ...h, visits, pastoralLevels: levels.exists() ? levels.data() : null });
         onProgress?.(++done, households.length);
     }
-    const [sublists, intake, outsiders, tasks, health] = await Promise.all([
-        all(COLLECTIONS.sublists), all(COLLECTIONS.intake), all(COLLECTIONS.outsiders), all(COLLECTIONS.tasks), all(COLLECTIONS.health)
+    const [sublists, intake, outsiders, tasks, health, requests] = await Promise.all([
+        all(COLLECTIONS.sublists), all(COLLECTIONS.intake), all(COLLECTIONS.outsiders), all(COLLECTIONS.tasks), all(COLLECTIONS.health),
+        all(COLLECTIONS.requests)
     ]);
-    return { exported: new Date().toISOString(), households: withPrivate, sublists, intake, outsiders, tasks, health };
+    return { exported: new Date().toISOString(), households: withPrivate, sublists, intake, outsiders, tasks, health, requests };
 }
