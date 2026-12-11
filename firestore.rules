@@ -155,6 +155,16 @@ rules_version = '2';
 //   in the directory: name, phone, note, status, hid, events, source, address
 // Collection: directoryHealth     (servants, clergy, admins) - Data Health
 //   claims and dismissals: key, state, by, date
+// Collection: directoryApiKeys    (admins; ID: sha256 of the key) - other apps'
+//   access to the directory API (mcp/src/directoryApi.ts). The key is never stored.
+//   - name, scope: 'deacons' | 'everyone', fields (list), canRequest (bool),
+//     createdBy, createdAt, lastUsedAt (server only)
+// Collection: directoryRequests   (clergy and admins) - corrections suggested by
+//   those apps. Only the server adds them; clergy and admins decide them once,
+//   and they stay as the record of what changed.
+//   - hid, personId, personName, changes, before (maps of field: text), note,
+//     reportedBy, app, keyId, status: 'pending' | 'approved' | 'rejected',
+//     createdAt, decidedAt, decidedBy, applied, replaced (maps), reason
 //
 // ---------------------------------------------------------------
 // Members (website sign-in). Server only: no browser may read or write
@@ -646,6 +656,31 @@ service cloud.firestore {
         && optTimestamp(d, 'lastSeenAt');
     }
 
+    // An app's access to the directory API, stored under its key's SHA-256.
+    function isValidApiKey(d) {
+      return hasOnlyAllowedFields(d, ['name', 'scope', 'fields', 'canRequest', 'createdBy', 'createdAt'])
+        && reqStr(d, 'name', 100)
+        && 'scope' in d && d.scope in ['deacons', 'everyone']
+        && 'fields' in d && d.fields is list
+        && d.fields.hasOnly(['phone', 'email', 'address', 'birthday', 'rank', 'parish'])
+        && 'canRequest' in d && d.canRequest is bool
+        && reqStr(d, 'createdBy', 200)
+        && reqTimestamp(d, 'createdAt');
+    }
+
+    // Deciding a suggested correction: once, as yourself, changing nothing the app sent.
+    function isValidDecision(d, was) {
+      return was.status == 'pending'
+        && d.status in ['approved', 'rejected']
+        && d.diff(was).affectedKeys().hasOnly(['status', 'decidedBy', 'decidedAt', 'applied', 'replaced', 'reason'])
+        && d.get('decidedBy', '') == myEmail()
+        && d.get('decidedAt', null) == request.time
+        && optMap(d, 'applied')
+        && optMap(d, 'replaced')
+        && (d.status == 'rejected' || (d.get('applied', null) is map && d.get('replaced', null) is map))
+        && optStr(d, 'reason', 500);
+    }
+
     // One clergy member's birthday-text settings (cms/src/directory/birthdayTexts.ts).
     function optTmpl(m, k) {
       return !(k in m) || (m[k] is string && m[k].size() <= 2000);
@@ -822,6 +857,22 @@ service cloud.firestore {
     match /directoryHealth/{id} {
       allow read, delete: if isServant();
       allow create, update: if isServant() && isValidHealth(request.resource.data);
+    }
+
+    // Other apps' keys for the directory API. Admins add one by its hash and remove it; a key is
+    // never changed, so an app's access can't quietly grow.
+    match /directoryApiKeys/{hash} {
+      allow read, delete: if isAdmin();
+      allow create: if isAdmin() && hash.matches('^[0-9a-f]{64}$')
+        && isValidApiKey(request.resource.data)
+        && request.resource.data.createdBy == myEmail()
+        && request.resource.data.createdAt == request.time;
+    }
+
+    match /directoryRequests/{id} {
+      allow read: if isClergy();
+      allow update: if isClergy() && isValidDecision(request.resource.data, resource.data);
+      allow create, delete: if false;
     }
 
     // Each clergy member's own text queue: only the owner reads or changes their texts, so
