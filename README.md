@@ -44,6 +44,8 @@ npm --prefix cms test      # CMS unit tests
 npm --prefix mcp test      # MCP server unit tests
 ```
 
+Every pull request runs these plus lint and builds (`.github/workflows/ci.yml`), and an AI review by PR-Agent (`.github/workflows/pr-agent.yml`, which needs the `ANTHROPIC_KEY` repository secret).
+
 ## Deploying
 
 - **Website:** merge to `main` (Firebase App Hosting builds and deploys automatically).
