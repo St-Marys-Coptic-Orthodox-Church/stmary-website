@@ -110,7 +110,7 @@ async function previewUrl(pr: number): Promise<string | null> {
     return ch?.url ?? null;
 }
 
-type CheckRun = { id: number; name: string; status: string; conclusion: string | null };
+type CheckRun = { id: number; name: string; status: string; conclusion: string | null; output: { title: string | null } };
 type ReviewComment = { user: { login: string } | null; path: string; line: number | null; body: string };
 
 /** A CodeRabbit comment without its markup, hidden notes and folded "prompt for AI" section. */
@@ -132,6 +132,8 @@ async function reviewState(token: string, pr: number, sha: string) {
     ]);
     const checks = await Promise.all(check_runs.map(async c => {
         const result = c.conclusion ?? c.status;
+        // Says why a check was skipped: CodeRabbit's free reviews run out, which isn't a clean review.
+        if (result === "neutral") return { name: c.name, result, reason: c.output.title };
         if (result !== "failure" && result !== "timed_out") return { name: c.name, result };
         const notes = await gh<{ path: string; start_line: number; message: string }[]>(token, `/repos/${REPO}/check-runs/${c.id}/annotations?per_page=20`);
         return { name: c.name, result, errors: notes.map(n => `${n.path}:${n.start_line} ${n.message.slice(0, 500)}`) };
