@@ -19,19 +19,31 @@ type AppKey = {
     createdBy: string; createdAt?: Timestamp; lastUsedAt?: Timestamp;
 };
 
-const SCOPES: Record<Scope, { label: string; about: string }> = {
-    everyone: { label: "Everyone", about: "All people in the directory, including children." },
+/** In display order: Everyone first, as the recommended choice. */
+const SCOPE_ORDER: Scope[] = ["everyone", "deacons"];
+const SCOPES: Record<Scope, { label: string; about: string; recommended?: string }> = {
+    everyone: { label: "Everyone", about: "All people in the directory, including children.", recommended: "Best for most apps." },
     deacons: { label: "Deacons only", about: "Only people who have a deacon rank, chanters and up (may include children). Not the whole parish." },
 };
-const FIELDS: [string, string, string][] = [
-    ["phone", "Phone", "Their phone number."],
-    ["email", "Email", "Their email address."],
-    ["address", "Address", "Their home address. Unlisted families’ addresses are never shared."],
-    ["birthday", "Birthday", "Their date of birth."],
-    ["rank", "Deacon rank", "Chanter, reader, subdeacon and so on."],
-    ["parish", "Sunday church", "Which church they attend on Sundays."],
+
+type FieldDef = { id: string; name: string; about: string; example: string };
+type FieldGroup = { title: string; fields: FieldDef[] };
+const FIELD_GROUPS: FieldGroup[] = [
+    { title: "Contact", fields: [
+        { id: "phone", name: "Phone", about: "Their phone number.", example: "(312) 555-0142" },
+        { id: "email", name: "Email", about: "Their email address.", example: "mary.example@example.com" },
+        { id: "address", name: "Address", about: "Their home address.", example: "123 Example St, Chicago, IL 60601" },
+    ] },
+    { title: "Personal", fields: [
+        { id: "birthday", name: "Birthday", about: "Their date of birth.", example: "March 14" },
+    ] },
+    { title: "Church", fields: [
+        { id: "rank", name: "Deacon rank", about: "Chanter, reader, subdeacon and so on.", example: "Subdeacon" },
+        { id: "parish", name: "Sunday church", about: "Which church they attend on Sundays.", example: "St. Example Church" },
+    ] },
 ];
-const fieldLabels = (fields: string[]) => FIELDS.filter(([f]) => fields.includes(f)).map(([, label]) => label);
+const ALL_FIELDS = FIELD_GROUPS.flatMap(g => g.fields);
+const fieldLabels = (fields: string[]) => ALL_FIELDS.filter(f => fields.includes(f.id)).map(f => f.name);
 const NEVER = "Visits, engagement levels and unlisted families’ addresses are never shared.";
 const DEACON_HINT = "Sees only deacons; may be too few for apps that need everyone";
 
@@ -41,7 +53,8 @@ const line = "border-black/[0.12] dark:border-white/[0.12]";
 const box = `rounded-lg border ${line} bg-surface-100 dark:bg-surface-900 p-3`;
 const chip = "inline-flex items-center rounded-full border px-2 py-0.5 text-xs break-words max-w-full";
 const neutralChip = `${chip} ${line} bg-surface-100 dark:bg-surface-900 ${text}`;
-const amberChip = `${chip} border-amber-400 dark:border-amber-600 bg-amber-100 dark:bg-amber-900/40 text-amber-900 dark:text-amber-200`;
+const greenChip = `${chip} border-green-400 dark:border-green-700 bg-green-100 dark:bg-green-900/40 text-green-900 dark:text-green-200`;
+const amberChip =`${chip} border-amber-400 dark:border-amber-600 bg-amber-100 dark:bg-amber-900/40 text-amber-900 dark:text-amber-200`;
 
 const ScopeBadge = ({ scope }: { scope: Scope }) => scope === "deacons"
     ? <span className={amberChip} title={DEACON_HINT}>⚠ Deacons only</span>
@@ -130,35 +143,39 @@ function AddKey({ onAdded }: { onAdded: (k: { name: string; secret: string; canR
             <Step n={2} title="Choose who it sees">
                 <Note>Only “Everyone” shows the whole parish.</Note>
                 <div role="radiogroup" aria-labelledby="step-2" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {(Object.keys(SCOPES) as Scope[]).map(s => <label key={s} className={card(scope === s)}>
+                    {SCOPE_ORDER.map(s => <label key={s} className={card(scope === s)}>
                         <input type="radio" name="scope" value={s} checked={scope === s} onChange={() => setScope(s)} className="sr-only"/>
-                        <span className={`flex items-center gap-2 text-base font-medium ${text}`}>
+                        <span className={`flex flex-wrap items-center gap-2 text-base font-medium ${text}`}>
                             <span aria-hidden className={`grid place-items-center size-6 flex-none rounded-full border-2 ${scope === s
                                 ? "border-primary dark:border-primary bg-primary dark:bg-primary text-white dark:text-white" : line}`}>{scope === s ? "✓" : ""}</span>
                             {SCOPES[s].label}
+                            {SCOPES[s].recommended && <span className={greenChip}>Recommended</span>}
                             {scope === s && <span className={`ml-auto text-xs ${muted}`}>Selected</span>}
                         </span>
+                        {SCOPES[s].recommended && <span className={`break-words font-medium ${text}`}>{SCOPES[s].recommended}</span>}
                         <span className={`break-words ${muted}`}>{SCOPES[s].about}</span>
                     </label>)}
                     <label aria-disabled="true" className={`flex flex-col gap-1 rounded-xl border-2 border-dashed p-4 text-sm opacity-60 cursor-not-allowed ${line}`}>
                         <input type="radio" name="scope" disabled className="sr-only"/>
-                        <span className={`text-base font-medium ${text}`}>A specific group</span>
-                        <span className={muted}>Coming later.</span>
+                        <span className={`text-base font-medium ${text}`}>A specific group: coming later</span>
+                        <span className={muted}>Not available yet.</span>
                     </label>
                 </div>
             </Step>
 
             <Step n={3} title="Pick what it sees">
-                <Note>Names are always included.</Note>
+                <Note>Names are always included. Unlisted families’ addresses are never shared.</Note>
                 <div className="flex flex-wrap gap-2">
-                    <Btn ghost type="button" onClick={() => setFields(FIELDS.map(([f]) => f))}>Select all</Btn>
+                    <Btn ghost type="button" onClick={() => setFields(ALL_FIELDS.map(f => f.id))}>Select all</Btn>
                     <Btn ghost type="button" onClick={() => setFields([])}>Select none</Btn>
                 </div>
-                <fieldset className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                    <legend className="sr-only">What it sees, besides names</legend>
-                    {FIELDS.map(([f, label, about]) => <Check key={f} label={label} about={about} checked={fields.includes(f)}
-                                                             onChange={on => setFields(on ? [...fields, f] : fields.filter(x => x !== f))}/>)}
-                </fieldset>
+                {FIELD_GROUPS.map(g => <fieldset key={g.title} className="flex flex-col gap-2 min-w-0">
+                    <legend className={`mb-2 text-xs font-semibold uppercase tracking-wide ${muted}`}>{g.title}</legend>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                        {g.fields.map(f => <Check key={f.id} label={f.name} about={f.about} example={f.example} checked={fields.includes(f.id)}
+                                                  onChange={on => setFields(on ? [...fields, f.id] : fields.filter(x => x !== f.id))}/>)}
+                    </div>
+                </fieldset>)}
                 <Check label="Can suggest corrections, which wait in Change requests" checked={canRequest} onChange={setCanRequest}
                        about="Leave this off for an app that only reads. Nothing changes until you approve it."/>
             </Step>
@@ -180,12 +197,15 @@ function AddKey({ onAdded }: { onAdded: (k: { name: string; secret: string; canR
     </Panel>;
 }
 
-const Check = ({ label, about, checked, onChange }: { label: string; about?: string; checked: boolean; onChange: (on: boolean) => void }) =>
+const Check = ({ label, about, example, checked, onChange }: {
+    label: string; about?: string; example?: string; checked: boolean; onChange: (on: boolean) => void;
+}) =>
     <label className={`flex items-start gap-2 text-sm rounded-lg border p-2 cursor-pointer ${line} ${tap}`}>
         <input type="checkbox" className="mt-1 size-4 flex-none" checked={checked} onChange={e => onChange(e.target.checked)}/>
         <span className="flex flex-col min-w-0">
             <span className={`font-medium break-words ${text}`}>{label}</span>
             {about && <span className={`text-xs break-words ${muted}`}>{about}</span>}
+            {example && <span className={`text-xs break-words ${muted}`}>Example: {example}</span>}
         </span>
     </label>;
 
