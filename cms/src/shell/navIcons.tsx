@@ -17,6 +17,7 @@ import {
     Palette,
     PencilLine,
     Phone,
+    Search,
     Settings,
     Shield,
     ShieldCheck,
@@ -63,6 +64,7 @@ export function NavIcon({ path, id }: { path: string; id?: string }) {
     if (key.includes("health")) return <ShieldCheck {...ICON_PROPS}/>;
     if (key.includes("sublists")) return <ListChecks {...ICON_PROPS}/>;
     if (key.includes("directory/data")) return <Phone {...ICON_PROPS}/>;
+    if (key.includes("directory/quick")) return <Search {...ICON_PROPS}/>;
     if (key.includes("activity")) return <UserCheck {...ICON_PROPS}/>;
     if (key.includes("tasks")) return <ListChecks {...ICON_PROPS}/>;
     if (key.includes("announcements")) return <Megaphone {...ICON_PROPS}/>;
