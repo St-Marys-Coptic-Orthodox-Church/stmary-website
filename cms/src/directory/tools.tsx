@@ -9,6 +9,7 @@ import { HealthView } from "./tools/HealthView";
 import { IntakeView } from "./tools/IntakeView";
 import { OutsidersView } from "./tools/OutsidersView";
 import { PeopleView } from "./PeopleView";
+import { QuickDirectoryView } from "./tools/QuickDirectoryView";
 import { MapView } from "./tools/MapView";
 import { RequestsView } from "./tools/RequestsView";
 import { SublistsView } from "./tools/SublistsView";
@@ -23,6 +24,13 @@ const GROUP = "Directory";
 export function toolViews(role: Role): CMSView[] {
     const clergy = canSeePastoral(role);
     const views: CMSView[] = [{
+        path: "directory/quick",
+        name: "Quick directory",
+        description: "Look someone up fast: name, phone or city, then call, text or email",
+        icon: "search",
+        group: GROUP,
+        view: <QuickDirectoryView/>
+    }, {
         path: "directory/families",
         name: "Families",
         description: "Every family and the people in it, with filters",
