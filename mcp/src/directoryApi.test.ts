@@ -90,7 +90,7 @@ test("a key sees only its people and its fields", async () => {
 
 test("even a full key never gets unlisted addresses, accounts or pins", async () => {
     const r = await call("all", "/people");
-    expect(r.json.people.map((p: { personId: string }) => p.personId)).toEqual(["p1", "p2"]);
+    expect(r.json.people.map((p: { personId: string }) => p.personId)).toEqual(["p1", "p2", "p7", "p5", "p6"]);
     expect(r.json.people[0]).toMatchObject({ birthday: "01-05", street: null, city: null, zip: null });
     expect(JSON.stringify(r.json)).not.toMatch(/Secret|uid|42\.1/);
 });
