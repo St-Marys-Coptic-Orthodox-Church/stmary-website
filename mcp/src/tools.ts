@@ -267,9 +267,9 @@ export function registerTools(server: McpServer, caller: Caller) {
     };
 
     server.registerTool("list_cms_files", {
-        title: "List CMS source files",
-        description: "The CMS's source files (a React + Vite app built on FireCMS, styled with Tailwind) under a folder, from the live version (main). Start with cms/src.",
-        inputSchema: { folder: z.string().regex(/^cms\/src(\/[A-Za-z0-9_\-.\/]*)?$/).default("cms/src") },
+        title: "List CMS and backend source files",
+        description: "Source files under a folder, from the live version (main). cms/src is the CMS (a React + Vite app built on FireCMS, styled with Tailwind): start there. mcp/src is the backend (the directory API for other apps, the text queue and this connector), and tests/rules has the tests for firestore.rules.",
+        inputSchema: { folder: z.string().regex(/^(cms\/src|cms\/public|mcp\/src|tests\/rules)(\/[A-Za-z0-9_\-.\/]*)?$/).default("cms/src") },
         annotations: { readOnlyHint: true }
     }, async ({ folder }) => {
         try {
@@ -280,10 +280,10 @@ export function registerTools(server: McpServer, caller: Caller) {
     });
 
     server.registerTool("read_cms_file", {
-        title: "Read a CMS source file",
-        description: "The full text of one CMS source file, from the live version (main), or from a proposed change's PR.",
+        title: "Read a CMS or backend source file",
+        description: "The full text of one source file (under cms, mcp/src or tests/rules, or firestore.rules), from the live version (main), or from a proposed change's PR.",
         inputSchema: {
-            path: z.string().regex(/^cms\/[A-Za-z0-9_\-.\/]+$/),
+            path: z.string().regex(/^((cms|mcp\/src|tests\/rules)\/[A-Za-z0-9_\-.\/]+|firestore\.rules)$/),
             pr: z.number().int().positive().optional().describe("Read the file as changed in this PR")
         },
         annotations: { readOnlyHint: true }
@@ -298,19 +298,20 @@ export function registerTools(server: McpServer, caller: Caller) {
     });
 
     server.registerTool("propose_cms_change", {
-        title: "Propose a change to how the CMS looks or works",
-        description: "Change the CMS's own code (cms/src: React components, FireCMS collection settings, Tailwind/CSS). Give each changed file's complete new content; read it first with read_cms_file. The server opens a GitHub PR and builds a preview (about 3 minutes), and GitHub runs its checks. The result includes the diff against main: review it yourself as if someone else wrote it. Look for lines dropped or changed by accident, bugs, empty and error states, phone and dark mode, accessibility, and anything the admin did not ask for. Fix what you find in one revision, then use check_cms_change until everything has finished. Before asking the admin to approve, tell them what your review found, including anything left unfixed. Nothing goes live until publish_cms_change. To revise a change after feedback, call this again with its pr number. Limits: only .ts/.tsx/.css under cms/src; sign-in, roles, Firebase config and publishing files are locked; no new network requests, outside links, eval, raw HTML, storage or tokens; no new npm packages.",
+        title: "Propose a change to the CMS, its app icon or its backend",
+        description: "Change the CMS's own code (cms/src: React components, FireCMS collection settings, Tailwind/CSS), its app icon and name (appIconUrl, cms/public/manifest.json), or the backend (mcp/src, firestore.rules, tests/rules). An admin can publish CMS, icon and name changes from chat. A backend change must first be reviewed and merged on GitHub by the church's developer (needsDeveloperReview in the result): keep it small, never mix it with unrelated CMS changes, add tests for it, return no more personal data than was asked for, and explain in the summary, in plain words, what data it reads or changes and who can reach it. Give each changed file's complete new content; read it first with read_cms_file. The server opens a GitHub PR and builds a preview (about 3 minutes), and GitHub runs its checks. The result includes the diff against main: review it yourself as if someone else wrote it. Look for lines dropped or changed by accident, bugs, empty and error states, phone and dark mode, accessibility, and anything the admin did not ask for. Fix what you find in one revision, then use check_cms_change until everything has finished. Before asking the admin to approve, tell them what your review found, including anything left unfixed. Nothing goes live until publish_cms_change. To revise a change after feedback, call this again with its pr number. Limits: sign-in, roles, Firebase config, publishing and this connector's own checks are locked, including mcp/src/index.ts and firebase.json, so put new backend addresses under /directory-api in mcp/src/directoryApi.ts. No new npm packages, eval or runtime imports anywhere. In cms/src also no new network requests, outside links, raw HTML, storage or tokens. In the manifest only the name and colors can change.",
         inputSchema: {
             title: z.string().min(5).max(100).describe("Short title, e.g. 'Make the families table rows shorter'"),
             summary: z.string().min(10).max(3000).describe("What changes and why, in plain words"),
-            files: z.array(z.object({ path: z.string(), content: z.string() })).min(1).max(20),
+            files: z.array(z.object({ path: z.string(), content: z.string() })).max(20).default([]),
+            appIconUrl: z.string().url().optional().describe("New app and iPhone home-screen icon: the link of a square PNG, 180 to 1024 pixels, that an admin uploaded in the CMS. Phones keep the old icon until it is added to the home screen again"),
             pr: z.number().int().positive().optional().describe("Add to an existing proposed change instead of starting a new one")
         },
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
     }, async (args) => {
         try {
             const result = await proposeChange(github(), email, args);
-            await auditWrite({ email, tool: "propose_cms_change", id: String(result.pr), after: { title: args.title, files: args.files.map(f => f.path) } });
+            await auditWrite({ email, tool: "propose_cms_change", id: String(result.pr), after: { title: args.title, files: args.files.map(f => f.path), appIconUrl: args.appIconUrl } });
             return reply(result);
         } catch (e) {
             return failure(e);
@@ -319,7 +320,7 @@ export function registerTools(server: McpServer, caller: Caller) {
 
     server.registerTool("check_cms_change", {
         title: "Check a proposed CMS change",
-        description: "Status of a proposed CMS change: its preview build and link, each GitHub check, and whether the required ones passed (requiredChecksPassed). Call it again until the preview and every check have finished. If the build or a check failed, the log or errors are included: fix it with propose_cms_change (same pr), then check again. Then give the admin the preview link and the check results.",
+        description: "Status of a proposed CMS change: its preview build and link, each GitHub check, whether the required ones passed (requiredChecksPassed), and whether the developer must review it (needsDeveloperReview). Call it again until the preview and every check have finished. If the build or a check failed, the log or errors are included: fix it with propose_cms_change (same pr), then check again. Then give the admin the preview link and the check results.",
         inputSchema: { pr: z.number().int().positive() },
         annotations: { readOnlyHint: true }
     }, async ({ pr }) => {
@@ -332,7 +333,7 @@ export function registerTools(server: McpServer, caller: Caller) {
 
     server.registerTool("publish_cms_change", {
         title: "Publish a CMS change",
-        description: "Merge a proposed CMS change and deploy the CMS live for every admin. Only call this after the admin has looked at the preview link and said in this chat that it should go live. Use check_cms_change first: the preview must have built and requiredChecksPassed must be true, or GitHub refuses the merge.",
+        description: "Put a proposed change live for everyone. Only call this after the admin has looked at the preview link and said in this chat that it should go live. A CMS, icon or name change is merged and deployed: use check_cms_change first, as the preview must have built and requiredChecksPassed must be true, or GitHub refuses the merge. A backend change is refused until the developer has merged it on GitHub; after that, this deploys it. Also call this to retry a deploy that failed.",
         inputSchema: { pr: z.number().int().positive() },
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false }
     }, async ({ pr }) => {
