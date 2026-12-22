@@ -44,6 +44,7 @@ function Entry({ d, households, families }: { d: Intake; households: Household[]
         <ul className="flex flex-col gap-1">
             {people.map((p, i) => <li key={p.id || i}>
                 {fullName(p)} <Note>{relLabel(p)}{p.dob ? ", born " + fmtDate(p.dob) : ""}{(p.gradeOverride ?? "") !== "" ? ", grade: " + (gradeLabel(parseGrade(p.gradeOverride)) || p.gradeOverride) : ""}{p.phone ? ", " + p.phone : ""}{p.email ? ", " + p.email : ""}</Note>
+                {(p.occupation || p.interests) && <Note>{[p.occupation && "Occupation: " + p.occupation, p.interests && "Interests: " + p.interests].filter(Boolean).join(" · ")}</Note>}
             </li>)}
         </ul>
         {d.note && <Note>Note: {d.note}</Note>}
