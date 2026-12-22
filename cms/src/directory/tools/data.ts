@@ -11,8 +11,8 @@
  */
 import { useEffect, useState } from "react";
 import {
-    collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, getFirestore, onSnapshot, runTransaction, serverTimestamp, setDoc,
-    updateDoc, writeBatch, type DocumentData, type DocumentReference, type Transaction
+    collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, getFirestore, onSnapshot, query, runTransaction, serverTimestamp, setDoc,
+    updateDoc, where, writeBatch, type DocumentData, type DocumentReference, type Transaction
 } from "firebase/firestore";
 import { useAuthController } from "@firecms/core";
 import type { DirectoryRequest, HealthMark, Household, Intake, Outsider, PastoralLevels, RequestValues, Tier } from "../types";
@@ -47,6 +47,18 @@ export function useLive<T extends { id: string }>(path: string | null): { docs: 
             err => setState({ docs: [], loading: false, error: err.message }));
     }, [path]);
     return state;
+}
+
+/** How many intake entries wait for review, live. Pass false for a role that can't read them. */
+export function usePendingIntakes(enabled: boolean): number {
+    const [count, setCount] = useState(0);
+    useEffect(() => {
+        if (!enabled) { setCount(0); return; }
+        return onSnapshot(query(collection(db(), COLLECTIONS.intake), where("status", "==", "pending")),
+            snap => setCount(snap.size),
+            err => { console.warn("Intake count failed", err); setCount(0); });
+    }, [enabled]);
+    return count;
 }
 
 /** Who is signed in: email (for updatedBy) and a name to show on claims and messages. */
