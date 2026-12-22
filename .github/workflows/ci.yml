@@ -80,7 +80,20 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: mcp/package-lock.json
+          cache-dependency-path: |
+            mcp/package-lock.json
+            package-lock.json
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
       - run: npm ci
       - run: npm test
       - run: npm run build
+      # The whole sign-in and every kind of tool against emulators: servants refused, unlisted
+      # addresses withheld, access gone once someone is removed from the admin list.
+      - name: Connector end to end
+        working-directory: .
+        run: |
+          npm ci
+          npx firebase emulators:exec --only functions,firestore,auth --project demo-stmary-mcp "node mcp/scripts/oauth-flow.mjs"
