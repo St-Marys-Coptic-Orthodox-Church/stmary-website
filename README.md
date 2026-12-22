@@ -51,7 +51,9 @@ Every pull request runs these plus lint and builds (`.github/workflows/ci.yml`).
 - **Website:** merge to `main` (Firebase App Hosting builds and deploys automatically).
 - **Firestore & Storage:** `npx firebase deploy --only firestore:indexes` (wait until `READY`), then `npx firebase deploy --only firestore:rules,storage`.
 - **MCP server:** `npx firebase deploy --only functions:mcp`.
-- **CMS & Hosting rules:** `cd cms && npm run build`, then `npx firebase deploy --only hosting`.
+- **CMS:** merge to `main`. The Cloud Build trigger `deploy-cms` builds and deploys it when `cms/` or `firebase.json` changes (`cloudbuild.cms.yaml`). By hand: `cd cms && npm run build`, then `npx firebase deploy --only hosting`, which is also how the website's Hosting rules go live.
+
+The server and Firestore rules don't deploy on merge. When a CMS change needs new rules or server code, merge and deploy those first, or the new CMS runs against the old ones.
 
 ### Changes made through the connector
 
