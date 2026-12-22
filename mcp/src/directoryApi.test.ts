@@ -56,8 +56,7 @@ beforeEach(() => {
     key("readonly", { canRequest: false });
     key("all", { scope: "everyone", fields: ["phone", "email", "address", "birthday", "rank", "parish"] });
     key("broken", { scope: "other", fields: null });
-    // Fictional families with relationships, for the relation and all-fields tests.
-    key("star", { scope: "everyone", fields: ["*"] });
+    // A fictional family with relationships, for the relation tests.
     key("relation", { scope: "everyone", fields: ["relation"] });
     key("some", { scope: "everyone", fields: ["phone", "email", "address", "birthday", "rank"] });
     store.set("households/f3", { city: "Exampleville", people: [
@@ -160,18 +159,6 @@ test("a key not given relation doesn't get it, and a key with some fields stays 
     });
 });
 
-test("a key with * gets every field, including relation", async () => {
-    expect(sample(await call("star", "/people"))[1]).toEqual({
-        familyId: "f3", personId: "p5", first: "Pat", last: "Sample", nickname: null,
-        phone: "(630) 555-0102", email: null, street: null, city: "Exampleville", state: null, zip: null,
-        birthday: null, rank: null, parish: null, relation: "head"
-    });
-});
-
-test("an older key that lists every earlier field counts as all fields, so it gets relation", async () => {
-    const all = sample(await call("all", "/people"));
-    expect(all.map((p: { relation: string | null }) => p.relation)).toEqual([null, "head", "spouse"]);
-    expect(all[1]).toEqual(sample(await call("star", "/people"))[1]);
-    // Unlisted families' addresses stay withheld for all-fields keys.
-    expect((await call("all", "/people")).json.people[0]).toMatchObject({ street: null, city: null });
+test("a key made before relation existed doesn't gain it, even with every other field", async () => {
+    expect(JSON.stringify((await call("all", "/people")).json)).not.toContain("relation");
 });

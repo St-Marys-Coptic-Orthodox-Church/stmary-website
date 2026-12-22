@@ -47,28 +47,9 @@ export function covers(key: AppKey, h: Household, p: Person): boolean {
     return key.scope === "everyone" || (key.scope === "deacons" && !!p.rank);
 }
 
-/** Every field a key can be given, besides the name, which is always included. */
-export const FIELDS = ["phone", "email", "address", "birthday", "rank", "parish", "relation"] as const;
-/** The fields that existed before "relation" was added. */
-const FIELDS_BEFORE_RELATION = ["phone", "email", "address", "birthday", "rank", "parish"];
-/** In a key's fields, means every field, including any added later. */
-export const ALL_FIELDS = "*";
-
-/**
- * The fields a key may see, decided on each request. A key whose fields include "*" gets every field.
- * So does a key that already lists every field from before "relation" was added ("Select all" in the
- * CMS): it gets every field, including relation and any added later, without being re-created.
- * Any other key gets exactly the fields it lists, so a key with some fields never gains one.
- */
-export function allowedFields(key: AppKey): readonly string[] {
-    const all = key.fields.includes(ALL_FIELDS) || FIELDS_BEFORE_RELATION.every(f => key.fields.includes(f));
-    return all ? FIELDS : key.fields;
-}
-
 /** One person as a key may see them: always the name, then only the fields the key was given. */
 export function personView(key: AppKey, familyId: string, h: Household, p: Person) {
-    const allowed = allowedFields(key);
-    const has = (f: string) => allowed.includes(f);
+    const has = (f: string) => key.fields.includes(f);
     const at = (v: string | undefined) => (h.unlisted ? null : v || null);
     return {
         familyId, personId: p.id,
