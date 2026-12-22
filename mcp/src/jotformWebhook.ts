@@ -32,7 +32,7 @@ export function parseMultipart(buf: Buffer, contentType: string): Record<string,
     const m = /boundary=(?:"([^"]+)"|([^;\s]+))/i.exec(contentType);
     if (!m) throw new BadPayload("Missing multipart boundary");
     const boundary = Buffer.from("--" + (m[1] ?? m[2]));
-    const out: Record<string, string> = {};
+    const out: Record<string, string> = Object.create(null);
     let pos = buf.indexOf(boundary);
     while (pos !== -1) {
         let start = pos + boundary.length;
@@ -55,7 +55,8 @@ export function parseMultipart(buf: Buffer, contentType: string): Record<string,
 
 /** Turns "q3_adult1[first]" style keys into nested objects, as JSON bodies already have them. */
 function nest(flat: Record<string, unknown>): Answers {
-    const out: Answers = {};
+    // No prototype, here and in the parsers: a field named "__proto__[x]" must not reach Object.prototype.
+    const out: Answers = Object.create(null);
     for (const [key, value] of Object.entries(flat)) {
         const m = /^([^\[\]]+)\[([^\]]*)\]$/.exec(key);
         if (!m) {
@@ -77,7 +78,7 @@ function nest(flat: Record<string, unknown>): Answers {
             out[key] = value;
             continue;
         }
-        const obj = (prev && typeof prev === "object" ? prev : {}) as Answers;
+        const obj = (prev && typeof prev === "object" ? prev : Object.create(null)) as Answers;
         obj[sub] = value;
         out[base] = obj;
     }
@@ -138,7 +139,7 @@ function jsonObject(text: string): Record<string, unknown> {
 }
 
 function urlencoded(text: string): Record<string, unknown> {
-    const out: Record<string, unknown> = {};
+    const out: Record<string, unknown> = Object.create(null);
     for (const [k, v] of new URLSearchParams(text)) {
         if (k in out) out[k] = [...(Array.isArray(out[k]) ? out[k] as string[] : [out[k]]), v];
         else out[k] = v;

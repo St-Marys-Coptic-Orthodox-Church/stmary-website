@@ -110,6 +110,19 @@ test("rejects bad payloads", () => {
     expect(() => parseMultipart(Buffer.from(""), "multipart/form-data")).toThrow();
 });
 
+test("a field named __proto__ can't change other objects", () => {
+    const urlencoded = Buffer.from("submissionID=1&__proto__[polluted]=yes");
+    const multi = multipart({ submissionID: "1", "__proto__[polluted]": "yes" });
+    try {
+        readSubmission(fieldsOf(urlencoded, "application/x-www-form-urlencoded"));
+        readSubmission(fieldsOf(Buffer.from(multi.body), multi.type));
+        readSubmission({ submissionID: "1", rawRequest: '{"__proto__[polluted]":"yes"}' });
+        expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    } finally {
+        delete (Object.prototype as Record<string, unknown>).polluted;
+    }
+});
+
 test("maps the form into a pending intake entry", () => {
     const e = mapSubmission("555000111", ANSWERS, "2026-12-21T00:00:00.000Z");
     expect(e).toMatchObject({
