@@ -9,6 +9,7 @@ import {
 import type { NavigationEntry } from "@firecms/core";
 import {
     Home,
+    Inbox,
     LogOut,
     Moon,
     MoreHorizontal,
@@ -20,6 +21,7 @@ import {
     X,
 } from "lucide-react";
 import { COLLECTIONS } from "../directory/types";
+import { usePendingIntakes } from "../directory/tools/data";
 import { NavIcon, ParishMark } from "./navIcons";
 import { SearchModal } from "./SearchModal";
 
@@ -74,6 +76,10 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
 
     const dirEntries = useMemo(() => entries.filter(isDirectoryEntry), [entries]);
     const webEntries = useMemo(() => entries.filter(e => !isDirectoryEntry(e)), [entries]);
+
+    // Only clergy and admins have the intake page, and only they may read the queue.
+    const intakeEntry = dirEntries.find(e => e.path === "directory/intake");
+    const newIntakes = usePendingIntakes(!!intakeEntry);
 
     // Hidden from the nav (the Families page lists families), but still the editor.
     const householdsCollection = navigation.getCollection(COLLECTIONS.households);
@@ -342,6 +348,20 @@ export function CmsShell({ children }: { children: React.ReactNode }) {
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
+                        <span role="status">
+                            {intakeEntry && newIntakes > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => go(intakeEntry.url)}
+                                    title="Open the intake queue"
+                                    className="h-8 px-2.5 rounded-md bg-amber-100 dark:bg-amber-900/40 border border-amber-400 dark:border-amber-600 text-amber-900 dark:text-amber-200 text-[13px] font-medium inline-flex items-center gap-1.5"
+                                >
+                                    <Inbox {...ICON_16}/>
+                                    {newIntakes}
+                                    <span className="sr-only sm:not-sr-only">{newIntakes === 1 ? "new intake" : "new intakes"}</span>
+                                </button>
+                            )}
+                        </span>
                         <button
                             type="button"
                             onClick={() => setCmdkOpen(true)}

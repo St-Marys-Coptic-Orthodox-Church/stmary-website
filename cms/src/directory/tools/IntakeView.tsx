@@ -3,7 +3,7 @@ import React, { useMemo, useState } from "react";
 import type { Household, Intake } from "../types";
 import { COLLECTIONS } from "../types";
 import { findMatch } from "../matching";
-import { addr, famLabel, famName, fmtDate, fullName, relLabel } from "../people";
+import { addr, famLabel, famName, fmtDate, fullName, gradeLabel, parseGrade, relLabel } from "../people";
 import { intakeAdd, intakeDismiss, intakeMerge, useLive, useMe } from "./data";
 import { Btn, Empty, inputClass, Note, Page, Panel, phoneFull, useNotify, useRun } from "./ui";
 
@@ -43,7 +43,7 @@ function Entry({ d, households, families }: { d: Intake; households: Household[]
         {addr(hh) && <div>{addr(hh)}{hh.unlisted ? " (unlisted)" : ""}</div>}
         <ul className="flex flex-col gap-1">
             {people.map((p, i) => <li key={p.id || i}>
-                {fullName(p)} <Note>{relLabel(p)}{p.dob ? ", born " + fmtDate(p.dob) : ""}{p.phone ? ", " + p.phone : ""}{p.email ? ", " + p.email : ""}</Note>
+                {fullName(p)} <Note>{relLabel(p)}{p.dob ? ", born " + fmtDate(p.dob) : ""}{(p.gradeOverride ?? "") !== "" ? ", grade: " + (gradeLabel(parseGrade(p.gradeOverride)) || p.gradeOverride) : ""}{p.phone ? ", " + p.phone : ""}{p.email ? ", " + p.email : ""}</Note>
             </li>)}
         </ul>
         {d.note && <Note>Note: {d.note}</Note>}

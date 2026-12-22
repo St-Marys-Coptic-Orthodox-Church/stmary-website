@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { Household, Person } from "./types";
 import {
     activeFamilies, addr, age, ageBand, ageRange, bdayMD, esc, famName, fmtPhone, gradeLabel, gradeNum, headOf,
-    isKid, isoDay, live, norm, parishMatch, phoneDigits, relLabel
+    isKid, isoDay, live, norm, parishMatch, parseGrade, phoneDigits, relLabel
 } from "./people";
 
 // Made-up people only.
@@ -26,6 +26,15 @@ describe("ages and grades", () => {
         expect(gradeLabel(2)).toBe("2nd");
         expect(gradeLabel(3)).toBe("3rd");
         expect(gradeLabel(11)).toBe("11th");
+    });
+
+    test("a form's grade text is read as a grade, and other text falls back to the birthday", () => {
+        // The choices on the JotForm directory form.
+        expect(["Pre-K", "K", "1st", "2nd ", "3rd", "12th"].map(parseGrade)).toEqual([-1, 0, 1, 2, 3, 12]);
+        expect(["", "Infant", "College", "13th", undefined, null].map(parseGrade)).toEqual([null, null, null, null, null, null]);
+        expect([-1, 0, "3"].map(parseGrade)).toEqual([-1, 0, 3]);
+        expect(gradeNum({ id: "a", gradeOverride: "5th" }, NOW)).toBe(5);
+        expect(gradeNum({ id: "a", dob: "2016-08-31", gradeOverride: "College" }, NOW)).toBe(5);
     });
 
     test("age bands and ranges fall back to the age group", () => {

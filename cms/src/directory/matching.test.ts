@@ -52,6 +52,14 @@ describe("adding and merging", () => {
         ]
     };
 
+    test("a form's grade becomes a number, kept only when it differs from the birthday's", () => {
+        const now = new Date(2026, 11, 6, 12); // the birthday below makes 5th grade
+        const grade = (gradeOverride?: string) =>
+            intakePeople({ id: "i", people: [{ id: "k", first: "Kid", last: "Example", dob: "2016-08-31", gradeOverride }] }, now)[0].gradeOverride;
+        expect(["4th", "Pre-K"].map(grade)).toEqual([4, -1]);
+        expect(["5th", "College", undefined].map(grade)).toEqual([undefined, undefined, undefined]);
+    });
+
     test("the sender's account goes on the head", () => {
         const ps = intakePeople(entry);
         expect(ps.map(p => p.uid)).toEqual([undefined, "member-1"]);

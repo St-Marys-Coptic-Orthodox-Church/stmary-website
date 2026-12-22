@@ -4,7 +4,7 @@
  * samePerson, findMatch, intakeNew and intakeMerge.
  */
 import type { Household, Intake, Person } from "./types";
-import { headOf, live, newId, norm } from "./people";
+import { gradeNum, headOf, live, newId, norm, parseGrade } from "./people";
 import { zipLL } from "./geo";
 
 const dig = (x: unknown) => String(x || "").replace(/\D/g, "").slice(-10);
@@ -33,12 +33,22 @@ export function findMatch(d: Intake, households: Household[]): Household | null 
 }
 
 /**
+ * A form's grade ("5th") as the number the directory keeps, and only when it differs from the
+ * birthday's grade: an override stays fixed, while the birthday's grade moves up each year.
+ */
+function withGrade(p: Person, now: Date): Person {
+    const { gradeOverride, ...rest } = p;
+    const grade = parseGrade(gradeOverride);
+    return grade === null || grade === gradeNum(rest, now) ? rest : { ...rest, gradeOverride: grade };
+}
+
+/**
  * The entry's people, with the member account (`uid`) of whoever sent it kept on
  * the person it belongs to: anyone who already carries it, else the head, else
  * the first person.
  */
-export function intakePeople(d: Intake): Person[] {
-    const people = (d.people || []).map(p => ({ ...p, id: p.id || newId() }));
+export function intakePeople(d: Intake, now: Date = new Date()): Person[] {
+    const people = (d.people || []).map(p => withGrade({ ...p, id: p.id || newId() }, now));
     if (!d.uid || people.some(p => p.uid === d.uid)) return people;
     const i = Math.max(0, people.findIndex(p => p.relation === "head"));
     if (people[i] && !people[i].uid) people[i] = { ...people[i], uid: d.uid };

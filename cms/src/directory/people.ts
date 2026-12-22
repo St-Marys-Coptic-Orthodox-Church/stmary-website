@@ -42,9 +42,20 @@ export function age(dob: string | undefined | null, now: Date = new Date()): num
     return a;
 }
 
+/** A grade as a number (-1 Pre-K, 0 K, 1-12), also from form text such as "5th" or "Pre-K". Null for anything else, such as "College". */
+export function parseGrade(v: string | number | null | undefined): number | null {
+    const s = String(v ?? "").trim().toLowerCase();
+    if (s === "pre-k") return -1;
+    if (s === "k") return 0;
+    const m = /^(-?\d+)(st|nd|rd|th)?$/.exec(s);
+    const g = m ? Number(m[1]) : NaN;
+    return g >= -1 && g <= 12 ? g : null;
+}
+
 /** School grade (-1 Pre-K, 0 K, 1-12), from the override or the September 1 cutoff. */
 export function gradeNum(p: Person, now: Date = new Date()): number | null {
-    if (p.gradeOverride !== undefined && p.gradeOverride !== null && p.gradeOverride !== "") return Number(p.gradeOverride);
+    const override = parseGrade(p.gradeOverride);
+    if (override !== null) return override;
     if (!p.dob) return null;
     const sy = now.getMonth() >= 7 ? now.getFullYear() : now.getFullYear() - 1;
     const d = new Date(p.dob + "T12:00:00"), cut = new Date(sy, 8, 1);
