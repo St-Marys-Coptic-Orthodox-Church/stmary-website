@@ -53,6 +53,18 @@ Every pull request runs these plus lint and builds (`.github/workflows/ci.yml`).
 - **MCP server:** `npx firebase deploy --only functions:mcp`.
 - **CMS & Hosting rules:** `cd cms && npm run build`, then `npx firebase deploy --only hosting`.
 
+### Changes made through the connector
+
+Admins can change code by chatting with Claude or Grok (`propose_cms_change`). Each change is a pull request with the CI checks, and what happens next depends on what it touches (`mcp/src/codeGuard.ts`):
+
+| Files | Who puts it live |
+| --- | --- |
+| `cms/src`, the app icon, the app name and colors | An admin, from chat, once the preview and checks pass |
+| `mcp/src`, `firestore.rules`, `tests/rules` | The developer reviews and merges the PR on GitHub, then an admin publishes it from chat |
+| Sign-in, roles, publishing, the checks themselves, CI, packages | Not through the connector |
+
+Merging on GitHub is the approval, so don't give anyone write access to this repo who shouldn't be able to approve backend changes. A backend publish deploys the current `main`: the function, Firestore rules and CMS. It doesn't deploy indexes or Storage rules.
+
 ## Credits
 
 Design pass with [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky (CC BY 4.0). Diagram made with [stack-diagram](https://github.com/caru-ini/stack-diagram).
