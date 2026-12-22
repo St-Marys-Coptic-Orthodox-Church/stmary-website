@@ -65,7 +65,7 @@ test("rules can change, except who is an admin and the server-only records", () 
         return ok("firestore.rules", rules.replace(from, to), rules);
     };
     expect(ok("firestore.rules", rules, rules)).toEqual([]);
-    expect(edit("'rank', 'parish']", "'rank', 'parish', 'relation']")).toEqual([]);
+    expect(edit("'parish', 'relation']", "'parish', 'relation', 'sex']")).toEqual([]);
     for (const [from, to] of [
         ["return myRole() == 'admin';", "return true;"],
         ["data.get('role', 'admin')", "data.get('role', 'servant')"],

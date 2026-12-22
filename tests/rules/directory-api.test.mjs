@@ -55,6 +55,8 @@ describe("app keys", () => {
     await assertSucceeds(getDocs(collection(fs, "directoryApiKeys")));
     await assertSucceeds(deleteDoc(doc(fs, "directoryApiKeys", hash)));
     await assertSucceeds(setDoc(doc(fs, "directoryApiKeys", hash), key({ scope: "everyone", fields: [], canRequest: false })));
+    await assertSucceeds(setDoc(doc(fs, "directoryApiKeys", "d".repeat(64)),
+      key({ fields: ["phone", "email", "address", "birthday", "rank", "parish", "relation"] })));
   });
 
   test("nobody else reads, adds or removes them", async () => {
@@ -72,7 +74,7 @@ describe("app keys", () => {
     await assertSucceeds(setDoc(doc(fs, "directoryApiKeys", hash), key()));
     await assertFails(updateDoc(doc(fs, "directoryApiKeys", hash), { scope: "everyone" }));
     const other = doc(fs, "directoryApiKeys", "c".repeat(64));
-    for (const bad of [{ scope: "all" }, { fields: ["visits"] }, { fields: "phone" }, { canRequest: "yes" }, { name: "" },
+    for (const bad of [{ scope: "all" }, { fields: ["visits"] }, { fields: ["*"] }, { fields: "phone" }, { canRequest: "yes" }, { name: "" },
       { createdBy: people.priest }, { createdAt: Timestamp.fromMillis(0) }, { lastUsedAt: serverTimestamp() }, { key: "secret" }])
       await assertFails(setDoc(other, key(bad)));
     await assertFails(setDoc(doc(fs, "directoryApiKeys", "plain-key"), key()));

@@ -27,7 +27,7 @@ const db = () => getFirestore();
 
 type Person = {
     id?: string; first?: string; last?: string; nickname?: string; phone?: string; email?: string; dob?: string;
-    bmonth?: number | ""; bday?: number | ""; rank?: string; parish?: string; status?: string;
+    bmonth?: number | ""; bday?: number | ""; rank?: string; parish?: string; status?: string; relation?: string;
 };
 export type Household = {
     street?: string; city?: string; state?: string; zip?: string; archived?: boolean; unlisted?: boolean; people?: Person[];
@@ -59,7 +59,8 @@ export function personView(key: AppKey, familyId: string, h: Household, p: Perso
         ...(has("address") && { street: at(h.street), city: at(h.city), state: at(h.state), zip: at(h.zip) }),
         ...(has("birthday") && { birthday: birthday(p) }),
         ...(has("rank") && { rank: p.rank || null }),
-        ...(has("parish") && { parish: p.parish || null })
+        ...(has("parish") && { parish: p.parish || null }),
+        ...(has("relation") && { relation: p.relation || null })
     };
 }
 

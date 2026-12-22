@@ -36,6 +36,7 @@ const FIELD_GROUPS: FieldGroup[] = [
     ] },
     { title: "Personal", fields: [
         { id: "birthday", name: "Birthday", about: "Their date of birth.", example: "March 14" },
+        { id: "relation", name: "Relationship", about: "Their place in the family: head, spouse, son and so on.", example: "Daughter" },
     ] },
     { title: "Church", fields: [
         { id: "rank", name: "Deacon rank", about: "Chanter, reader, subdeacon and so on.", example: "Subdeacon" },
