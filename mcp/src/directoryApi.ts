@@ -2,6 +2,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import * as logger from "firebase-functions/logger";
 import { bearerKey, e164, hashKey, jsonErrors, newLimiter, validId } from "./texts.js";
+import { jotformWebhook } from "./jotformWebhook.js";
 
 // The directory API for other church apps. An admin makes each app a key in the CMS (App access
 // page) and picks whose details it sees, which fields, and whether it may suggest corrections:
@@ -12,6 +13,7 @@ import { bearerKey, e164, hashKey, jsonErrors, newLimiter, validId } from "./tex
 //   POST /directory-api/requests       → 201 { id, status: "pending" }
 //        body { familyId, personId, changes: { phone?, email?, street?, city?, state?, zip? }, reportedBy, note? }
 //   GET  /directory-api/requests/<id>  → { id, status, reason }   only for the app that sent it
+//   POST /directory-api/jotform-webhook?secret=<secret>  → JotForm submissions into the intake queue (jotformWebhook.ts)
 //
 // Errors come back as { error }. Nothing here changes the directory: a request waits in
 // directoryRequests until clergy or an admin approves it in the CMS (cms/src/directory/requests.ts).
@@ -187,6 +189,10 @@ async function requestStatus(req: Request, res: Response) {
 
 export const directoryRouter = express.Router();
 // Its own limit, so busy apps never hold up the text sender devices.
+// JotForm directory form submissions → the intake queue (jotformWebhook.ts). Before the app-key
+// check, since JotForm sends the shared webhook secret instead, and reads the raw body itself
+// because JotForm posts multipart/form-data.
+directoryRouter.post("/jotform-webhook", newLimiter(), express.raw({ type: () => true, limit: "256kb" }), jotformWebhook);
 directoryRouter.use(newLimiter(), express.json({ limit: "10kb" }), app);
 directoryRouter.get("/people", people);
 directoryRouter.post("/requests", suggest);
