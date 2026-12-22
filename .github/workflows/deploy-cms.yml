@@ -1,0 +1,39 @@
+name: Deploy CMS
+
+# Puts the CMS live when a change to it is merged. It never deploys the server (mcp/) or the
+# Firestore rules. Signs in to Google without a stored key, as an account that can only publish
+# Hosting; Google accepts only this file on main, so renaming it means updating that condition
+# (Workload Identity pool "github").
+on:
+  push:
+    branches: [main]
+    paths: ["cms/**", firebase.json, .firebaserc, .github/workflows/deploy-cms.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+# One at a time, so an older build can't finish last and undo a newer one.
+concurrency:
+  group: deploy-cms
+
+jobs:
+  deploy:
+    name: Deploy CMS
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: cms/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: cms
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: projects/705443336625/locations/global/workloadIdentityPools/github/providers/stmary-website
+          service_account: cms-deployer@stmary-website.iam.gserviceaccount.com
+      - run: npx -y firebase-tools@15 deploy --only hosting:cms,hosting:cms-legacy --project stmary-website --non-interactive
