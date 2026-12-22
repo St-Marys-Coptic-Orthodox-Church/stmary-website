@@ -118,15 +118,15 @@ export async function intakeAdd(d: Intake, email: string): Promise<string> {
     return ref.id;
 }
 
-/** Merge an intake entry into a family (new people only), and mark it merged. Returns how many people were added. */
-export async function intakeMerge(d: Intake, hid: string, email: string): Promise<number> {
-    let added = 0;
+/** Merge an intake entry into a family (new people, and missing details of people already there), and mark it merged. Returns how many of each. */
+export async function intakeMerge(d: Intake, hid: string, email: string): Promise<{ added: number; filled: number }> {
+    let result = { added: 0, filled: 0 };
     await runTransaction(db(), async tx => {
         const href = doc(db(), COLLECTIONS.households, hid);
         const snap = await tx.get(href);
         if (!snap.exists()) throw new Error("That family no longer exists.");
         const r = mergeIntake({ ...snap.data(), id: hid } as Household, d);
-        added = r.added.length;
+        result = { added: r.added.length, filled: r.filled };
         tx.update(href, {
             people: JSON.parse(JSON.stringify(r.people)),
             familyName: familyNameOf(r.people),
@@ -135,7 +135,7 @@ export async function intakeMerge(d: Intake, hid: string, email: string): Promis
         });
         tx.update(doc(db(), COLLECTIONS.intake, d.id), { status: "merged", hid, resolvedAt: new Date().toISOString() });
     });
-    return added;
+    return result;
 }
 
 export async function intakeDismiss(d: Intake): Promise<void> {
