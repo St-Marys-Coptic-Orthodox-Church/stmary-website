@@ -92,3 +92,23 @@ export function nearby(center: Household, households: Household[], within: numbe
     near.sort((a, b) => a.d - b.d);
     return { near, missing };
 }
+
+/**
+ * The families closest to a point (such as a typed address or city), nearest
+ * first, up to `limit`, and how many families had no position. Archived
+ * families and families with no living members are left out, as in `nearby`.
+ */
+export function closestTo(at: { lat: number; lng: number }, households: Household[], limit = 15,
+    include: (h: Household) => boolean = onMap): { near: { h: Household; d: number; approx: boolean }[]; missing: number } {
+    const near: { h: Household; d: number; approx: boolean }[] = [];
+    let missing = 0;
+    for (const h of households) {
+        if (!include(h)) continue;
+        const p = placeOf(h);
+        const d = p ? miles(at, p) : null;
+        if (!p || d === null) { missing++; continue; }
+        near.push({ h, d, approx: p.approx });
+    }
+    near.sort((a, b) => a.d - b.d);
+    return { near: near.slice(0, Math.max(0, limit)), missing };
+}
