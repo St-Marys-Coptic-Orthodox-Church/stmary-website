@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { Household, Intake } from "./types";
+import type { Household, Intake, Person } from "./types";
 import { findMatch, householdFromIntake, intakePeople, mergeIntake, samePerson } from "./matching";
 
 // Made-up families only.
@@ -103,6 +103,26 @@ describe("adding and merging", () => {
         const r = mergeIntake(H1, { id: "i", people: [{ id: "n1", first: "Ann", last: "Example" }, { id: "n2", first: "Gus", last: "Example", relation: "head" }] });
         expect(r.added.map(p => [p.first, p.relation])).toEqual([["Gus", "other"]]);
         expect(r.people.map(p => p.id)).toEqual(["a", "b", "n2"]);
+    });
+
+    test("merging fills in what someone already there is missing, and replaces nothing", () => {
+        const h: Household = { id: "h", people: [{ id: "a", first: "Ann", last: "Example", phone: "(630) 555-0100", occupation: "" }] };
+        const form = { id: "n", first: "Ann", last: "Example", phone: "(630) 555-0199", email: "ann@example.com", occupation: "Teacher", interests: "Choir" };
+        const r = mergeIntake(h, { id: "i", people: [form] });
+        expect(r.people).toEqual([{ id: "a", first: "Ann", last: "Example", phone: "(630) 555-0100", email: "ann@example.com", occupation: "Teacher", interests: "Choir" }]);
+        expect([r.added.length, r.filled]).toEqual([0, 1]);
+        expect(mergeIntake({ ...h, people: r.people }, { id: "i", people: [form] }).filled).toBe(0);
+    });
+
+    test("merging fills in nothing when it isn't clearly the same person", () => {
+        const john = { id: "n", first: "John", last: "Example", dob: "2010-03-04", email: "john@example.com" };
+        const filled = (...people: Person[]) => mergeIntake({ id: "h", people }, { id: "i", people: [john] }).filled;
+        const there = { id: "a", first: "John", last: "Example" };
+        expect(filled(there)).toBe(1);
+        expect(filled({ ...there, dob: "1975-03-04" })).toBe(0); // the father
+        expect(filled({ ...there, bmonth: 6, bday: 1 })).toBe(0);
+        expect(filled({ ...there, status: "reposed" })).toBe(0);
+        expect(filled(there, { ...there, id: "b" })).toBe(0);
     });
 
     test("merging links the sender's account to the matching person already there", () => {

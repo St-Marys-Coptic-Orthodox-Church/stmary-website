@@ -44,6 +44,7 @@ function Entry({ d, households, families }: { d: Intake; households: Household[]
         <ul className="flex flex-col gap-1">
             {people.map((p, i) => <li key={p.id || i}>
                 {fullName(p)} <Note>{relLabel(p)}{p.dob ? ", born " + fmtDate(p.dob) : ""}{(p.gradeOverride ?? "") !== "" ? ", grade: " + (gradeLabel(parseGrade(p.gradeOverride)) || p.gradeOverride) : ""}{p.phone ? ", " + p.phone : ""}{p.email ? ", " + p.email : ""}</Note>
+                {(p.occupation || p.interests) && <Note>{[p.occupation && "Occupation: " + p.occupation, p.interests && "Interests: " + p.interests].filter(Boolean).join(" · ")}</Note>}
             </li>)}
         </ul>
         {d.note && <Note>Note: {d.note}</Note>}
@@ -57,8 +58,10 @@ function Entry({ d, households, families }: { d: Intake; households: Household[]
                 {families.map(h => <option key={h.id} value={h.id}>{famLabel(h)}</option>)}
             </select>
             <Btn ghost disabled={busy || !target} onClick={() => go(async () => {
-                const n = await intakeMerge(d, target, me.email);
-                notify(n ? `Merged: ${n} ${n === 1 ? "person" : "people"} added` : "Merged: everyone was already there");
+                const { added, filled } = await intakeMerge(d, target, me.email);
+                const count = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
+                notify("Merged: " + ([added && `${count(added)} added`, filled && `missing details filled in for ${count(filled)}`]
+                    .filter(Boolean).join(", ") || "nothing new to add"));
             }, "")}>Merge</Btn>
             <Btn danger disabled={busy} onClick={() => {
                 if (window.confirm("Dismiss this form? It stays in the database but leaves the queue.")) go(() => intakeDismiss(d), "Dismissed");
