@@ -86,10 +86,13 @@ test("parses urlencoded bodies with bracketed names", () => {
     p.set("q3_adult1[first]", "Peter");
     p.set("q3_adult1[last]", "Sample");
     p.append("q313_name313[]", "Choir");
+    p.append("q313_name313[]", "Other");
+    p.set("q313_name313[other]", "Bookstore");
     const sub = readSubmission(fieldsOf(Buffer.from(p.toString()), "application/x-www-form-urlencoded"));
     expect(sub.submissionId).toBe("42");
     expect(sub.answers.q3_adult1).toEqual({ first: "Peter", last: "Sample" });
-    expect(sub.answers.q313_name313).toEqual(["Choir"]);
+    expect(sub.answers.q313_name313).toEqual(["Choir", "Other"]);
+    expect(mapSubmission("42", { ...sub.answers, q291_input291: "Palatine" }).people[0].interests).toBe("Choir, Bookstore");
 });
 
 test("parses JSON bodies, with rawRequest as an object or the answers at top level", () => {

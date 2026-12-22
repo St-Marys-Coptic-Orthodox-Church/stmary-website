@@ -66,9 +66,19 @@ function nest(flat: Record<string, unknown>): Answers {
             continue;
         }
         const [, base, sub] = m;
-        const obj = (out[base] && typeof out[base] === "object" && !Array.isArray(out[base]) ? out[base] : {}) as Answers;
-        if (sub === "") obj[String(Object.keys(obj).length)] = value;
-        else obj[sub] = value;
+        const prev = out[base];
+        if (sub === "") {
+            // "name[]": a checkbox list.
+            out[base] = [...(Array.isArray(prev) ? prev : []), ...(Array.isArray(value) ? value : [value])];
+            continue;
+        }
+        if (Array.isArray(prev)) {
+            // e.g. "name[other]" beside "name[]": keep the list, store the extra under its full key.
+            out[key] = value;
+            continue;
+        }
+        const obj = (prev && typeof prev === "object" ? prev : {}) as Answers;
+        obj[sub] = value;
         out[base] = obj;
     }
     return out;
