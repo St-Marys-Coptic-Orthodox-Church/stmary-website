@@ -3,29 +3,15 @@
 This is a FireCMS Community project (MIT): a React + Vite admin panel that
 reads and writes a Firebase project's Firestore and Storage.
 
-## Layout
-
-- `src/App.tsx`: sign-in, the `authenticator` that decides who may open the
-  CMS, and the list of collections.
-- `src/collections/`: one file per collection, built with `buildCollection`.
-- `src/firebase_config.ts`: the Firebase web app config.
-
-## Commands
-
-- `npm run dev`: local dev server.
-- `npm run build`: production build, then a type check.
-- `npm run deploy`: build and deploy to Firebase Hosting.
-
 ## Docs
 
 - All docs in one file: https://firecms.co/llms.txt
 - Any page as Markdown: add `.md` to its path, e.g.
   https://firecms.co/docs/collections/permissions.md
 
-## Before deploying
+## Access
 
-The `authenticator` in `src/App.tsx` lets every signed-in user into the CMS.
-Restrict it before this goes live. It only guards the CMS UI; Firestore
+The `authenticator` in `src/App.tsx` only guards the CMS UI; Firestore
 security rules are what protect the data.
 
 ## Features FireCMS already ships
