@@ -662,7 +662,7 @@ service cloud.firestore {
         && reqStr(d, 'name', 100)
         && 'scope' in d && d.scope in ['deacons', 'everyone']
         && 'fields' in d && d.fields is list
-        && d.fields.hasOnly(['phone', 'email', 'address', 'birthday', 'rank', 'parish'])
+        && d.fields.hasOnly(['phone', 'email', 'address', 'birthday', 'rank', 'parish', 'relation'])
         && 'canRequest' in d && d.canRequest is bool
         && reqStr(d, 'createdBy', 200)
         && reqTimestamp(d, 'createdAt');
